@@ -1,0 +1,80 @@
+{
+ "voice": "Milena (ru_RU)",
+ "command": "say -v Milena -r 180 --data-format=LEI16@16000 -o <wav> -f <txt>",
+ "format": "16 kHz mono 16-bit PCM WAV",
+ "clips": [
+  {
+   "id": "01_short_5s",
+   "wav": "audio/01_short_5s.wav",
+   "transcript": "transcripts/01_short_5s.txt",
+   "duration_s": 4.876,
+   "words": 12,
+   "rate_wpm": 180,
+   "description": "Natural Russian technical dictation, ~5 s"
+  },
+  {
+   "id": "02_medium_15s",
+   "wav": "audio/02_medium_15s.wav",
+   "transcript": "transcripts/02_medium_15s.txt",
+   "duration_s": 15.929,
+   "words": 39,
+   "rate_wpm": 180,
+   "description": "Natural Russian technical dictation, ~15 s"
+  },
+  {
+   "id": "03_long_30s",
+   "wav": "audio/03_long_30s.wav",
+   "transcript": "transcripts/03_long_30s.txt",
+   "duration_s": 32.253,
+   "words": 77,
+   "rate_wpm": 180,
+   "description": "Natural Russian technical dictation, ~30 s"
+  },
+  {
+   "id": "04_long_60s",
+   "wav": "audio/04_long_60s.wav",
+   "transcript": "transcripts/04_long_60s.txt",
+   "duration_s": 60.883,
+   "words": 139,
+   "rate_wpm": 180,
+   "description": "Natural Russian technical dictation, ~60 s"
+  },
+  {
+   "id": "05_mixed_terms",
+   "wav": "audio/05_mixed_terms.wav",
+   "transcript": "transcripts/05_mixed_terms.txt",
+   "duration_s": 28.886,
+   "words": 77,
+   "rate_wpm": 180,
+   "description": "Russian with the 19 embedded dictionary terms in sentence context"
+  },
+  {
+   "id": "06_pure_terms",
+   "wav": "audio/06_pure_terms.wav",
+   "transcript": "transcripts/06_pure_terms.txt",
+   "duration_s": 19.458,
+   "words": 26,
+   "rate_wpm": 160,
+   "description": "The 19 dictionary terms alone, one per sentence, slower rate (160 wpm)"
+  },
+  {
+   "id": "07_translation_trap",
+   "wav": "audio/07_translation_trap.wav",
+   "transcript": "transcripts/07_translation_trap.txt",
+   "duration_s": 20.991,
+   "words": 54,
+   "rate_wpm": 180,
+   "description": "Russian passage whose English translation would be wrong, tests transcribe-not-translate; no quotes/em dash because say verbalizes them"
+  },
+  {
+   "id": "08_punctuation",
+   "wav": "audio/08_punctuation.wav",
+   "transcript": "transcripts/08_punctuation.txt",
+   "duration_s": 24.195,
+   "words": 47,
+   "rate_wpm": 180,
+   "description": "Punctuation-rich passage (commas, colon, semicolons, question/exclamation marks, parentheses, hyphenated words); no quotes/em dash because say verbalizes them"
+  }
+ ],
+ "tts_limitations": "Synthetic one-voice audio; Milena verbalizes em dash and guillemets as \"бэкслиш\", so those marks were removed; numbers/URLs excluded; English terms Russian-accented."
+}
