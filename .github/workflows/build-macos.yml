@@ -1,0 +1,94 @@
+name: Build macOS (arm64)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+
+jobs:
+  build-arm64:
+    name: Build «Голос» arm64 (macos-26)
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Environment info
+        shell: bash
+        run: |
+          set -euo pipefail
+          uname -m
+          sw_vers
+          xcodebuild -version
+          xcrun --find metal || true
+          clang --version | head -1
+          cmake --version 2>/dev/null | head -1 || echo "cmake not preinstalled"
+
+      - name: Ensure cmake
+        shell: bash
+        run: command -v cmake >/dev/null 2>&1 || brew install cmake
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Setup Rust (aarch64-apple-darwin)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Cache Rust
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+          key: macos-26-arm64-v1
+
+      - name: Install frontend dependencies
+        shell: bash
+        run: bun install --frozen-lockfile
+
+      - name: Build app (arm64 + Metal)
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun run tauri build --target aarch64-apple-darwin --bundles app
+
+      - name: Verify and package
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Голос.app"
+          BIN="$APP/Contents/MacOS/handy"
+          test -x "$BIN"
+          file "$BIN"
+          lipo -info "$BIN"
+          test "$(lipo -archs "$BIN")" = "arm64"
+          echo "--- linked frameworks (Metal check)"
+          otool -L "$BIN" | grep -i -E 'Metal|CoreAudio|AVFoundation' || true
+          echo "--- ggml metal symbols (if unstripped)"
+          nm "$BIN" 2>/dev/null | grep -c -i 'ggml_metal' || true
+          codesign --verify --deep --strict "$APP"
+          codesign -dv "$APP" 2>&1 | grep -E 'Identifier|Signature|TeamIdentifier|flags' || true
+          mkdir -p release-assets
+          ditto -c -k --keepParent "$APP" "release-assets/Голос-arm64.zip"
+          (cd release-assets && shasum -a 256 "Голос-arm64.zip" | tee SHA256SUMS.txt)
+          ls -lh release-assets
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: golos-macos-arm64
+          path: release-assets/
+          retention-days: 30
