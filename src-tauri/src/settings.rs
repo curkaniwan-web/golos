@@ -148,10 +148,10 @@ pub enum OverlayStyle {
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum ModelUnloadTimeout {
+    #[default]
     Never,
     Immediately,
     Min2,
-    #[default]
     Min5,
     Min10,
     Min15,
@@ -1119,7 +1119,9 @@ pub fn get_default_settings() -> AppSettings {
         app_language: default_app_language(),
         theme: default_theme(),
         experimental_enabled: false,
-        lazy_stream_close: false,
+        // Keep the already-open microphone stream between quick dictations:
+        // reopening CoreAudio costs extra latency on the first samples.
+        lazy_stream_close: true,
         airpods_mode: false,
         keyboard_implementation: KeyboardImplementation::default(),
         show_tray_icon: default_show_tray_icon(),
@@ -1887,6 +1889,13 @@ mod tests {
             settings.settings_schema_version,
             CURRENT_SETTINGS_SCHEMA_VERSION
         );
+    }
+
+    #[test]
+    fn default_settings_keep_model_and_stream_warm() {
+        let settings = get_default_settings();
+        assert_eq!(settings.model_unload_timeout, ModelUnloadTimeout::Never);
+        assert!(settings.lazy_stream_close);
     }
 
     #[test]
