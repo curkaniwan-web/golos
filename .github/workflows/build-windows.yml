@@ -14,6 +14,11 @@ name: Build Windows (x64)
 on:
   push:
     branches: [main]
+    # Docs-only commits must not rebuild/retest the Windows binaries.
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+      - '.github/workflows/build-macos.yml'
   workflow_dispatch:
 
 permissions:
@@ -246,7 +251,8 @@ jobs:
             Sort-Object Name | ForEach-Object {
               $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
               Write-Host ("{0}  {1}  ({2:N0} bytes)" -f $hash, $_.Name, $_.Length)
-              "$hash  $($_.Name)" | Add-Content -Path $checksums -Encoding ASCII
+              # UTF-8: file names include Cyrillic (Голос_..._x64-setup.exe).
+              "$hash  $($_.Name)" | Add-Content -Path $checksums -Encoding utf8
             }
           Write-Host '--- release-assets:'
           Get-ChildItem -LiteralPath $assets | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Host
@@ -312,6 +318,26 @@ jobs:
           if (-not (Test-Path -LiteralPath $marker)) { throw 'Portable install did not create the portable marker file' }
           Write-Host "Portable marker: $(Get-Content -Raw -LiteralPath $marker)"
           Get-ChildItem -LiteralPath $dir | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Host
+          # App-local runtime + dynamic transcribe-cpp backend DLLs and bundled
+          # resources must actually be in the installed portable dir — a build
+          # without HANDY_VC_REDIST_DIRS/transcribe-libs would crash on a clean
+          # Windows machine even though the build job itself succeeds.
+          $requiredFiles = @(
+            'handy.exe', 'portable',
+            'msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll',
+            'vcruntime140.dll', 'vcruntime140_1.dll', 'vcomp140.dll',
+            'transcribe.dll', 'ggml.dll', 'ggml-base.dll', 'ggml-vulkan.dll'
+          )
+          foreach ($requiredFile in $requiredFiles) {
+            if (-not (Test-Path -LiteralPath (Join-Path $dir $requiredFile))) {
+              throw "Portable install is missing $requiredFile (app-local VC++ runtime / transcribe-cpp DLLs not bundled)"
+            }
+          }
+          $cpuModules = @(Get-ChildItem -LiteralPath $dir -Filter 'ggml-cpu-*.dll' -ErrorAction SilentlyContinue)
+          if ($cpuModules.Count -eq 0) { throw 'Portable install is missing ggml-cpu-*.dll backend modules' }
+          Write-Host "Portable install layout OK: $($cpuModules.Count) ggml-cpu-*.dll modules, VC++ runtime + transcribe/ggml DLLs present"
+          $vad = Join-Path $dir 'resources\models\silero-vad-v6.2-F32.gguf'
+          if (-not (Test-Path -LiteralPath $vad)) { throw "Portable install is missing bundled VAD resource: $vad" }
           Add-Content -Path $env:GITHUB_ENV -Value "GOLOS_EXE=$exe"
           Add-Content -Path $env:GITHUB_ENV -Value "PORTABLE_DIR=$dir"
 
@@ -339,25 +365,40 @@ jobs:
           $logs = Join-Path $repo 'smoke-logs'
           New-Item -ItemType Directory -Force -Path $logs | Out-Null
           $failed = @()
+
+          # handy.exe is a GUI-subsystem binary (#![windows_subsystem = "windows"]
+          # in main.rs), so `& $exe ...` from PowerShell returns immediately and
+          # leaves $LASTEXITCODE unset: the process detaches from the console.
+          # Start-Process -Wait waits for exit, captures the real exit code and
+          # writes raw UTF-8 stdout/stderr to files.
+          function Invoke-Golos {
+            param([string[]]$Arguments, [string]$OutFile, [string]$ErrFile)
+            $proc = Start-Process -FilePath $exe -ArgumentList $Arguments -Wait -PassThru `
+              -NoNewWindow -RedirectStandardOutput $OutFile -RedirectStandardError $ErrFile
+            return $proc.ExitCode
+          }
+
           $vulkanLoader = Join-Path $env:SystemRoot 'System32\vulkan-1.dll'
           Write-Host "Vulkan loader $vulkanLoader present: $(Test-Path -LiteralPath $vulkanLoader)"
 
           Write-Host '=== 1. --list-devices'
           $devOut = Join-Path $logs 'list-devices.txt'
           $devErr = Join-Path $logs 'list-devices.err.txt'
-          & $exe --list-devices 1> $devOut 2> $devErr
-          $rc = $LASTEXITCODE
+          $rc = Invoke-Golos -Arguments @('--list-devices') -OutFile $devOut -ErrFile $devErr
           $devices = Get-Content -Raw -Encoding UTF8 -LiteralPath $devOut -ErrorAction SilentlyContinue
           Write-Host "exit=$rc"
           Write-Host $devices
-          if ($rc -ne 0) { $failed += "--list-devices exited with code $rc" }
-          elseif ($devices -notmatch 'kind=cpu') { $failed += '--list-devices did not report a CPU compute device (kind=cpu)' }
+          if ($rc -ne 0) {
+            $failed += "--list-devices exited with code $rc"
+            Write-Host (Get-Content -Raw -Encoding UTF8 -LiteralPath $devErr -ErrorAction SilentlyContinue)
+          } elseif ($devices -notmatch 'kind=cpu') {
+            $failed += '--list-devices did not report a CPU compute device (kind=cpu)'
+          }
 
           Write-Host '=== 2. --list-models --json'
           $modelsOut = Join-Path $logs 'list-models.json'
           $modelsErr = Join-Path $logs 'list-models.err.txt'
-          & $exe --list-models --json 1> $modelsOut 2> $modelsErr
-          $rc = $LASTEXITCODE
+          $rc = Invoke-Golos -Arguments @('--list-models', '--json') -OutFile $modelsOut -ErrFile $modelsErr
           Write-Host "exit=$rc"
           if ($rc -ne 0) {
             $failed += "--list-models exited with code $rc"
@@ -413,8 +454,7 @@ jobs:
             if (-not (Test-Path -LiteralPath $wav)) { $failed += "$($clip.Id): audio file missing: $wav"; continue }
             $out = Join-Path $logs "$($clip.Id).json"
             $err = Join-Path $logs "$($clip.Id).err.txt"
-            & $exe --transcribe-file $wav --model $model --json 1> $out 2> $err
-            $rc = $LASTEXITCODE
+            $rc = Invoke-Golos -Arguments @('--transcribe-file', $wav, '--model', $model, '--json') -OutFile $out -ErrFile $err
             Write-Host "exit=$rc"
             if ($rc -ne 0) {
               $failed += "$($clip.Id): exit code $rc"
