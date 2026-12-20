@@ -2,6 +2,17 @@
 
 Дата: 20 декабря 2026. Рабочий каталог сборки: `~/Documents/голосовой ввод`.
 
+> **Обновление 20.12.2026 (после Windows- и ARM64-работы).** Этот отчёт описывает
+> первоначальную Intel-сборку (код до `818ec65`). Позже проект был доработан под
+> Windows x64 (см. [`WINDOWS_REPORT.md`](WINDOWS_REPORT.md)), а 20.12.2026 в
+> 15:11 MSK установленный в `/Applications/Голос.app` бинарник заменён сборкой из
+> `818ec65` (новые дефолты скорости: модель не выгружается, поток микрофона
+> закрывается через 30 с; sha256 бинарника `f6e97398…550e5`, архив
+> `Golos-1.0.0-macos-x86_64.zip` — 15 940 188 Б, SHA-256 `55f70ae4…bbf88ad`).
+> Замеры и таблицы ниже относятся к прежней сборке и оставлены как история;
+> актуальный статус — в [README](../README.md) и
+> [`RELEASE_v1.0.0.md`](RELEASE_v1.0.0.md).
+
 > **Примечание для публичного репозитория.** Логи, скриншоты, история диктовок и промежуточные артефакты
 > (`logs/`, `screenshots/`, `transfer/`, `scratch/`) в репозиторий не включены: они относятся к машине
 > сборки и содержат данные пользователя. Ссылки на них в тексте описывают, где лежали доказательства
@@ -181,7 +192,7 @@ Binance, Bybit, Delta IS, Лига Роботов, Life in Lines.
 - `bun run tauri build --bundles app` (из `Golos/`, `CARGO_TARGET_DIR=Handy/src-tauri/target`, `CARGO_BUILD_JOBS=2`, под `caffeinate -i -s`): exit 0, 27 мин 54 с (cargo 27 м 26 с), лог `logs/golos-build.log`. 6 некритичных warning'ов (неиспользуемые импорты/константы в `shortcut/handler.rs`, `overlay.rs`), ошибок нет.
 - Артефакт: `Handy/src-tauri/target/release/bundle/macos/Голос.app` — 31 МБ; `Contents/MacOS/handy` 29 958 272 Б, Mach-O 64-bit x86_64 (thin). `CFBundleName`/`CFBundleDisplayName` = «Голос», `CFBundleExecutable` = `handy`, `CFBundleIdentifier` = `ru.golos.app`, версия 1.0.0, `NSMicrophoneUsageDescription` по-русски.
 - Подпись: ad-hoc + hardened runtime (`codesign -dv`: `Signature=adhoc`, `flags=runtime`). `codesign --verify --deep --strict` — «valid on disk / satisfies its Designated Requirement». `spctl -a` — rejected (нотаризации нет; ожидаемо). Gatekeeper/SIP не отключались; карантина на локальной сборке нет.
-- Установка: `ditto` в `/Applications/Голос.app`; sha256 бинарника совпадает с артефактом (`9bcd0c5b57551d365050…`).
+- Установка: `ditto` в `/Applications/Голос.app`; sha256 бинарника совпадает с артефактом (`9bcd0c5b57551d365050…`). 20.12.2026 приложение обновлено сборкой из `818ec65` (см. примечание в начале).
 - Запуск: `open /Applications/Голос.app` — процесс работает (pid 5043 на момент проверки), окно «Голос» открывается, `~/Library/Logs/ru.golos.app/handy.log` пишется, данные в `~/Library/Application Support/ru.golos.app/`; ошибок/паник в логе нет.
 - Модели: оба GGUF лежат в `~/Library/Application Support/ru.golos.app/models/`; `--list-models` показывает обе установленными; загружена Parakeet V3 Q8_0 на CPU (Intel i5-8210Y), `vocabulary=true`, `vocabulary_terms=19`.
 - Ограничения сборки: предупреждение Tauri про identifier, заканчивающийся на `.app` (некритично); предупреждение future-incompat для `block 0.1.6`; полная сборка исходного Handy не завершалась (прервана после ~320 крейтов, кэш переиспользован «Голосом»); ARM64-кросс-сборка не выполнялась.
