@@ -161,3 +161,37 @@
 ## Примечание о снимке
 
 Аудит выполнен по рабочему дереву, которое команда продолжала менять: в ходе аудита были удалены `signCommand`, добавлены языки NSIS, заменён `icon.ico`, изменены `settings.rs` (онбординг для non-macOS) и i18n, добавлены `scripts/download-models.ps1`, `.github/workflows/build-windows.yml`, `docs/WINDOWS_CI.md` и обновлённый `README.md`; в 13:10-13:11 MSK всё это (включая раннюю редакцию этого аудита) вошло в коммит `31b5b32`. После коммита в рабочем дереве изменён только дополненный `docs/WINDOWS_AUDIT.md`; Windows-workflow по-прежнему **не запускался**, и его файлы могли измениться после чтения. После первого прогона Windows CI нужен повторный прогон по итоговому дереву (особенно BLOCKER-1/HIGH-1/HIGH-2, `SHA256SUMS.txt`, portable ZIP, содержимое артефактов, README/`docs/WINDOWS_CI.md`) и фиксация результатов реального запуска на Windows.
+
+> Примечание к ссылкам: `Handy/` и `Golos/` — локальные справочные копии на машине, где
+> выполнялся аудит; в репозиторий они не входят.
+
+## Пост-CI статус (снимок 2026-12-20 ~14:05 MSK, после прогонов 50611605573 и 50614035090)
+
+Прогоны: [`50611605573`](https://github.com/curkaniwan-web/golos/actions/runs/50611605573)
+(`31b5b32`: build success, smoke failure из-за `& $exe` для GUI-subsystem
+бинарника; `SHA256SUMS.txt` с `?????`), исправления в `242e6af`, затем
+[`50614035090`](https://github.com/curkaniwan-web/golos/actions/runs/50614035090)
+(`242e6af`: build 12m24s + smoke 50s — **success**). Подробности —
+[`WINDOWS_REPORT.md`](WINDOWS_REPORT.md), устройство workflow —
+[`WINDOWS_CI.md`](WINDOWS_CI.md).
+
+| Пункт аудита | Статус после CI |
+| --- | --- |
+| **BLOCKER-1** (workflow не запускался; `SHA256SUMS` ASCII; portable ZIP best-effort; placeholder в docs) | **Снят.** Оба job успешны на `242e6af`. `SHA256SUMS.txt` в UTF-8: `6687f8b1…ba6d  Голос_1.0.0_x64-setup.exe`, `667ede1e…fade0  Golos-1.0.0-portable-x64.zip`; хеши совпадают с файлами. Portable ZIP создан (33 380 034 Б), распакован и проверен локально (25 элементов, 22 DLL, 9 `ggml-cpu-*`, VAD 1 241 056 Б, маркер `Handy Portable Mode`). Placeholder в `WINDOWS_CI.md` заменён ссылками на прогоны. Portable ZIP остался best-effort в workflow (при сбое установщик всё равно загружается); в обоих прогонах он успешен, наличие проверяется при выпуске. |
+| **HIGH-1** (app-local VC++ runtime) | **Частично снят.** В установленной portable-папке проверены `msvcp140.dll`, `msvcp140_1.dll`, `msvcp140_2.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`, `vcomp140.dll`, `transcribe.dll`, `ggml*.dll`, `ggml-vulkan.dll`, `ggml-cpu-*.dll`; smoke-скрипт теперь падает, если их нет. Portable ZIP содержит те же DLL. **Остаётся:** запуск на чистой Windows без системного VC++ Redistributable не проверялся (на `windows-latest` runtime может быть установлен). |
+| **HIGH-2** (позиция оверлея не восстанавливается) | **Не реализовано, принято как ограничение** и описано в README и `WINDOWS_REPORT.md`; компилятор Windows подтверждает неиспользуемые `load_saved_overlay_position`/`OVERLAY_STREAM_WIDTH/HEIGHT` (10 warnings). Требует ручного GUI-теста/доработки. |
+| **MEDIUM-1** (drag в `focusable(false)` WebView2) | **Не проверено** (нужен реальный рабочий стол Windows); остаётся в чек-листе. |
+| **MEDIUM-2** (portable-страница NSIS на английском) | **Принято**, отражено в README. В CI установка тихая (`/S /PORTABLE`), русские страницы NSIS компилируются, но визуально не проверялись. |
+| **MEDIUM-3** (`publisher`/`copyright`) | **Исправлено и подтверждено:** `bundle.publisher: "Голос"`, `copyright` в `tauri.conf.json`; в ресурсах `handy.exe` — `CompanyName`/`ProductName`/`FileDescription` «Голос», версия 1.0.0, строка copyright. `MANUFACTURER` в NSIS = publisher; запись `Publisher` в ARP глазами не проверялась. |
+| **LOW-1** (остатки updater) | Не менялось; updater отключён (`createUpdaterArtifacts: false`, пустые endpoints), автообновление не проверялось. |
+| **LOW-2** (`BUILD.md` устарел) | Не менялось (в этом этапе правились README и `docs/`). |
+| **LOW-3** (мёртвый код overlay под Windows) | Не менялось; подтверждено 10 предупреждениями компилятора. |
+| **LOW-4** (`clear_history` считает WAV, а не записи) | Не менялось. |
+| **LOW-5** (Escape не отменяет уже начавшуюся вставку) | README уточнён (в трёх местах): «Escape отменяет запись/распознавание; уже начавшуюся вставку отменить нельзя». UI-строка настроек осталась с прежней формулировкой (не переводилась в этом этапе). |
+| Компиляция/линковка MSVC, `transcribe-cpp`/Vulkan, NSIS, portable | **Подтверждено CI**: Rust release 9m20s, установщик 17 173 584 Б, `handy.exe` PE32+ x86-64, portable ZIP; `--list-devices` показывает CPU AMD EPYC 9V74; распознавание 3 клипов на CPU прошло (см. отчёт). |
+| Рантайм GUI (онбординг, микрофон, хоткеи, оверлей, вставка, трей, автозапуск, удаление, Vulkan на GPU, WebView2, SmartScreen, чистая Windows) | **Не проверялось**; переносится в ручной чек-лист на реальной Windows 10/11. |
+
+Обновлённый чек-лист: пункты «запустить workflow», «проверить DLL/portable ZIP»,
+«`SHA256SUMS`/docs» и «`publisher`/`copyright`» закрыты в части, доступной без
+настольной Windows; пункты про ручную установку, GUI, оверлей, вставку,
+онбординг, чистую Windows, подпись и WebView2 остаются открытыми.

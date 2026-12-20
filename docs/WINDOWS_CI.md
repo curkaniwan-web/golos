@@ -4,8 +4,18 @@ How «Голос» is built and smoke-tested for 64-bit Windows in GitHub Action
 
 - Workflow: [`.github/workflows/build-windows.yml`](../.github/workflows/build-windows.yml)
 - Actions page (run history / manual **Run workflow** button):
-  `https://github.com/curkaniwan-web/golos/actions/workflows/build-windows.yml`
-  *(placeholder — replace with the run URL once the first run exists)*
+  <https://github.com/curkaniwan-web/golos/actions/workflows/build-windows.yml>
+- Last verified run: [`50614035090`](https://github.com/curkaniwan-web/golos/actions/runs/50614035090)
+  on `242e6af` — **success**, `build` 12m24s + `smoke` 50s (2026-12-20):
+  - build job: <https://github.com/curkaniwan-web/golos/actions/runs/50614035090/job/156176630406>
+  - smoke job: <https://github.com/curkaniwan-web/golos/actions/runs/50614035090/job/156180351939>
+- First run [`50611605573`](https://github.com/curkaniwan-web/golos/actions/runs/50611605573)
+  on `31b5b32`: build succeeded, smoke failed because of a test-harness bug
+  (`& $exe` does not wait for a GUI-subsystem binary in PowerShell; fixed in
+  `242e6af` with `Start-Process -Wait -PassThru -RedirectStandard*`), see
+  "Smoke test details". That run's artifact also had `?????` instead of the
+  Cyrillic installer name in `SHA256SUMS.txt` (ASCII encoding; fixed to UTF-8).
+- Full report: [`docs/WINDOWS_REPORT.md`](WINDOWS_REPORT.md).
 - Model downloader: [`scripts/download-models.ps1`](../scripts/download-models.ps1)
 - App icon: [`src-tauri/icons/icon.ico`](../src-tauri/icons/icon.ico)
 
@@ -17,7 +27,7 @@ trusted-signing-cli, no `signCommand`, no updater artifacts. Everything runs on
 
 | Trigger | Effect |
 | --- | --- |
-| `push` to `main` | Rebuild + smoke test |
+| `push` to `main` | Rebuild + smoke test; docs-only changes (`docs/**`, `README.md`, `build-macos.yml`) are ignored via `paths-ignore` |
 | `workflow_dispatch` | Manual rebuild + smoke test (Actions → Build Windows (x64) → Run workflow) |
 
 `concurrency` group `build-windows-${{ github.ref }}` with
@@ -28,8 +38,8 @@ the same ref. `permissions: contents: read` only.
 
 ### 1. `build` — Build «Голос» x64 (windows-latest, 90 min timeout)
 
-Mirrors the proven upstream Handy Windows recipe (pristine copy in
-`Golos/.github/workflows/build.yml`), without the upstream tauri-action/signing
+Mirrors the proven upstream Handy Windows recipe (upstream
+`.github/workflows/build.yml`), without the upstream tauri-action/signing
 steps:
 
 1. Checkout, enable Windows long paths (`LongPathsEnabled=1`, `core.longpaths`).
@@ -79,7 +89,12 @@ failure never loses the installer).
 3. Silent portable install:
    `Start-Process <installer>.exe -ArgumentList @('/S','/PORTABLE','/D=<workspace>\smoke-run') -Wait`.
    Verifies `smoke-run\handy.exe` and the `portable` marker file
-   (`Handy Portable Mode`).
+   (`Handy Portable Mode`), then that the installed layout is self-contained:
+   `msvcp140.dll`, `msvcp140_1.dll`, `msvcp140_2.dll`, `vcruntime140.dll`,
+   `vcruntime140_1.dll`, `vcomp140.dll`, `transcribe.dll`, `ggml*.dll`,
+   `ggml-vulkan.dll`, at least one `ggml-cpu-*.dll`, and
+   `resources\models\silero-vad-v6.2-F32.gguf` (missing app-local runtime/DLLs
+   fail the smoke job).
 4. Download the pinned Parakeet V3 model into the portable data dir using the
    shipped script:
    `pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/download-models.ps1 -ModelDir <workspace>\smoke-run\Data\models`.
@@ -96,7 +111,7 @@ Inside the repo checkout on the runner:
 | Item | Path |
 | --- | --- |
 | Built executable | `src-tauri/target/release/handy.exe` |
-| NSIS installer (expected name) | `src-tauri/target/release/bundle/nsis/Голос_1.0.0_x64-setup.exe` |
+| NSIS installer (verified name) | `src-tauri/target/release/bundle/nsis/Голос_1.0.0_x64-setup.exe` (17,173,584 bytes in run 50614035090) |
 | Staged DLLs | `src-tauri/transcribe-libs/*.dll` |
 | Uploaded Windows artifact | `golos-windows-x64` → installer, `Golos-1.0.0-portable-x64.zip`, `SHA256SUMS.txt` |
 | Uploaded smoke logs artifact | `golos-windows-smoke-logs` |
@@ -210,6 +225,27 @@ where `<pinned Parakeet id>` is
 `handy-computer/parakeet-tdt-0.6b-v3-gguf/parakeet-tdt-0.6b-v3-Q8_0.gguf`.
 Stdout JSON and stderr logs are saved to `smoke-logs/` and uploaded.
 
+**How the CLI is invoked (important for Windows):** `handy.exe` is built with
+`#![windows_subsystem = "windows"]` (`src-tauri/src/main.rs`), so in PowerShell
+`& handy.exe … 1> out 2> err` returns immediately, never waits for the process
+and leaves `$LASTEXITCODE` unset — the first smoke run (`50611605573`) failed
+exactly this way with empty output. The workflow defines:
+
+```powershell
+function Invoke-Golos {
+  param([string[]]$Arguments, [string]$OutFile, [string]$ErrFile)
+  $proc = Start-Process -FilePath $exe -ArgumentList $Arguments -Wait -PassThru `
+    -NoNewWindow -RedirectStandardOutput $OutFile -RedirectStandardError $ErrFile
+  return $proc.ExitCode
+}
+```
+
+and calls `Invoke-Golos -Arguments @('--transcribe-file', $wav, '--model',
+$model, '--json') -OutFile $out -ErrFile $err`. The redirected files are read
+back as UTF-8; exit codes are asserted to be 0. When manually testing on
+Windows, use `Start-Process -Wait -PassThru` with redirection or
+`cmd /c "handy.exe … > out.txt 2> err.txt"` instead of plain `&`.
+
 Assertions (keyword-based so minor ASR/backend variance does not fail the
 build, but translation or a broken dictionary does):
 
@@ -246,6 +282,18 @@ Expected product output (measured on the macOS x86_64 CPU build, Russian +
   не их перевод. Проверь, что фраза жди ответа осталась на русском языке.»
   (both names intact, fully Russian; minor grammar/colon differences)
 
+Windows run `50614035090` output (CPU backend, `windows-latest`):
+
+- `--list-devices`: `index=0 kind=cpu name=AMD EPYC 9V74 80-Core Processor vram=16378MB`.
+- `--list-models --json`: 83 models, Parakeet V3 installed (705 MB).
+- **01**: 4.876 s audio → 1.033 s (`load_ms` 304), 4.72× real time; text matches
+  the expected sentence exactly.
+- **05**: 28.886 s → 4.143 s (314 ms load), 6.97×; all 9 terms intact
+  (Codex, DeepSeek Harness, React, TypeScript, MCP, TradingView, Binance, Bybit,
+  Life in Lines), plus Delta IS / Лига Роботов / App.
+- **07**: 20.991 s → 3.092 s (314 ms load), 6.79×; both names intact, fully
+  Russian, no translation («…именем компании…», «…осталась на русском языке»).
+
 No latency/RTF thresholds are asserted — hosted Windows runners are CPU-only
 and timings vary. A passing run ends with
 `CLI smoke test passed: 01_short_5s, 05_mixed_terms and 07_translation_trap transcribed with Parakeet V3 and product default settings (ru + 19-term dictionary).`
@@ -264,6 +312,12 @@ The workflow expects (`src-tauri/tauri.conf.json`):
   - `"template": "nsis/installer.nsi"` (custom portable-capable template),
   - `"installerIcon": "icons/icon.ico"`,
   - `"languages": ["Russian", "English"]`.
+- `bundle.publisher: "Голос"` and `bundle.copyright: "© 2026 Голос. Основано
+  на Handy © cjpais и участники проекта (MIT)."` — confirmed in run
+  `50614035090`: the exe's version resource reports `CompanyName` / `ProductName`
+  / `FileDescription` = «Голос», version 1.0.0 and that copyright string.
+  `installer.nsi` uses `{{manufacturer}}` (from publisher) for the ARP
+  `Publisher` value; ARP itself was not visually inspected.
 - `bundle.icon` includes `"icons/icon.ico"` (used for the installer/app icon),
   along with the existing PNG/ICNS entries.
 - `bundle.targets` can stay `"all"` — CI passes `--bundles nsis` explicitly and
@@ -315,14 +369,21 @@ frames[-1].save(
 - **Vulkan loader on the smoke runner**: the SDK step is duplicated in `smoke`
   because the x64 app dynamically loads Vulkan-related DLLs; without it the
   installed exe may fail to initialize devices/backends on a clean runner.
-- **Installer/zip naming**: expected `Голос_1.0.0_x64-setup.exe` and
-  `Golos-1.0.0-portable-x64.zip` (repo name `golos` lives in the path; the
-  portable zip name is ASCII on purpose). Both are inside the
-  `golos-windows-x64` artifact, with `SHA256SUMS.txt`.
+- **Installer/zip naming**: verified `Голос_1.0.0_x64-setup.exe` (17,173,584 B)
+  and `Golos-1.0.0-portable-x64.zip` (33,380,034 B). `Голос_1.0.0_x64-setup.exe`
+  has SHA-256
+  `6687f8b1a38489a2d491948a5a33579752e509f978c855de393740198235ba6d`;
+  the portable zip has SHA-256
+  `667ede1e26556f60c5defa1dc1a3b13b0c1a2863de4e2e364b76f80d807fade0`.
+  Both are inside the `golos-windows-x64` artifact, with `SHA256SUMS.txt`
+  (UTF-8; Cyrillic filename intact since `242e6af`).
 - **Portable zip best effort**: `build` silently installs the installer
   `/S /PORTABLE /D=<temp>` into `RUNNER_TEMP\golos-portable` and zips it. If
   that step warns/fails, the installer is still uploaded; grab the installer and
-  choose Portable in its UI (or run `/S /PORTABLE /D=<dir>` yourself).
+  choose Portable in its UI (or run `/S /PORTABLE /D=<dir>` yourself). Both
+  runs so far produced the zip (33,380,034 B in `50614035090`; the zip was
+  unpacked and inspected locally: 22 DLLs, 9 `ggml-cpu-*` modules, `handy.exe`
+  x86-64, `resources\models\silero-vad-v6.2-F32.gguf`, `portable` marker).
 - **NSIS languages**: `["Russian", "English"]` selects NSIS/Tauri built-in page
   languages; some strings hard-coded in the custom template (install-type page
   etc.) remain English. The installer's default language follows the OS locale.
@@ -330,9 +391,11 @@ frames[-1].save(
   machine without WebView2 (Windows 11 and current Windows 10 usually have it).
   For offline deployment configure `bundle.windows.webviewInstallMode`
   (`embedBootstrapper` or `offlineInstaller`), which enlarges the installer.
-- **Build time**: first run is the long pole (Rust + ggml/transcribe-cpp C++ +
-  Vulkan backend + NSIS, roughly 20–40 min; cached Rust shorter). `timeout-minutes`
-  is 90 for `build`, 45 for `smoke`.
+- **Build time**: run `50614035090` took 12m24s for `build` (Rust release
+  `Finished in 9m 20s` with a warm cache) and 50s for `smoke`; the first run
+  (`50611605573`, cold cache, waiting for a runner) took ~19m. Allow up to
+  30–40 min on a cold cache. `timeout-minutes` is 90 for `build`, 45 for
+  `smoke`.
 - **Model size**: Parakeet V3 is ~705 MB; CI caches it across smoke runs by
   SHA-256 key. A cache miss downloads it from Hugging Face on the runner.
 - **If the build fails**:
