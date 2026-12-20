@@ -9,17 +9,26 @@ API-ключей. Основано на Handy 0.10.3 (MIT); это не Handy и
 
 | Файл | Что это | Байт | SHA-256 |
 | --- | --- | ---: | --- |
-| `Голос-arm64.zip` | macOS 11+ Apple Silicon (arm64), Metal, сборка `818ec65` (новые дефолты скорости) | 15 673 753 | `62f51a0ffc01f8b50591c3389be1229c94fb435eefc536a96b8418cf0f5ce20a` |
-| `Голос-x86_64.zip` | macOS Intel (x86_64), CPU, сборка до `818ec65` (старые дефолты) | 15 948 946 | `1014dee6ecf753eb1f22b6776605df7e81aa1dba0bdcc5a3cd17eae6834e78c` |
-| `Голос_1.0.0_x64-setup.exe` | Windows 10/11 x64, NSIS-установщик (обычный/portable), сборка `818ec65`, **без подписи** | 17 173 611 | `e2811359880f9255769072b6bd70325a6996d07d459f647b1888d1f2dacd6329` |
+| `Golos-1.0.0-macos-arm64.zip` | macOS 11+ Apple Silicon (arm64), Metal, сборка `818ec65` (новые дефолты скорости) | 15 673 753 | `62f51a0ffc01f8b50591c3389be1229c94fb435eefc536a96b8418cf0f5ce20a` |
+| `Golos-1.0.0-macos-x86_64.zip` | macOS Intel (x86_64), CPU, сборка до `818ec65` (старые дефолты) | 15 948 946 | `1014dee6ecf753eb1f22b6776605dfa7e81aa1dba0bdcc5a3cd17eae6834e78c` |
+| `Golos-1.0.0-windows-x64-setup.exe` | Windows 10/11 x64, NSIS-установщик (обычный/portable), сборка `818ec65`, **без подписи**; в CI-артефакте и локальной сборке — `Голос_1.0.0_x64-setup.exe` | 17 173 611 | `e2811359880f9255769072b6bd70325a6996d07d459f647b1888d1f2dacd6329` |
 | `Golos-1.0.0-portable-x64.zip` | Windows x64 portable, сборка `818ec65`: распаковать и запустить `handy.exe` | 33 380 435 | `b4a988f64e9fc4f29ada4707163505a738928f220696c5622777287fb9de1a31` |
 | `download-models.sh` | загрузка моделей на macOS/Linux | 1 510 | `e349eda693496535ec4ec1654eb083bf9427659b6101f42160abfa5a067d36c3` |
 | `download-models.ps1` | загрузка моделей на Windows (PowerShell 5.1+/7) | 6 487 | `a7fcc6c694f204b38ca86740c7c45af26918298a5944e5ea1c841b898db575ec` |
 | `golos-windows-smoke-logs.zip` | логи и JSON дымового теста Windows CI (run `50615478406`) | 17 729 | `84b68de05ad5e007f059340e13a9e1305af6a8ef69008dfca92231bc9ed3cc32` |
-| `SHA256SUMS.txt` | контрольные суммы всех файлов выше | 633 | — |
+| `SHA256SUMS.txt` | контрольные суммы всех файлов выше (имена — как в релизе) | 650 | `1c747a373c91a4d7c2c00f8765cac8e6a43ca2507b06dcd2f2d661aa4ec1a7e9` |
+
+Имена ассетов GitHub-релиза — латиницей: GitHub не принимает кириллицу в именах
+файлов релиза (вырезает её). Поэтому `Голос_1.0.0_x64-setup.exe`,
+`Голос-arm64.zip` и `Голос-x86_64.zip` из CI-артефактов/локальной сборки
+опубликованы как `Golos-1.0.0-…`; содержимое и SHA-256 не менялись. Внутри
+архивов приложение называется `Голос.app`, а установщик ставит «Голос».
+`SHA256SUMS.txt` в релизе использует латинские имена; в CI-артефакте
+`golos-windows-x64` лежит отдельный `SHA256SUMS.txt` с кириллическим
+`Голос_1.0.0_x64-setup.exe` (та же сумма).
 
 Проверка на macOS/Linux: `shasum -a 256 -c SHA256SUMS.txt`. На Windows:
-`Get-FileHash .\Голос_1.0.0_x64-setup.exe -Algorithm SHA256` (или
+`Get-FileHash .\Golos-1.0.0-windows-x64-setup.exe -Algorithm SHA256` (или
 `certutil -hashfile … SHA256`) и сравнить с таблицей.
 
 **Модели в архивы не входят.** Parakeet TDT 0.6B v3 Q8_0 — 739 508 576 Б,
@@ -30,7 +39,8 @@ Whisper Large v3 Turbo Q8_0 (необязательно) — 886 381 728 Б, SHA
 
 ## Windows x64 — как поставить и пользоваться
 
-1. Скачайте `Голос_1.0.0_x64-setup.exe` (и `SHA256SUMS.txt` для проверки хеша).
+1. Скачайте `Golos-1.0.0-windows-x64-setup.exe` (и `SHA256SUMS.txt` для
+   проверки хеша).
 2. Запустите установщик. Сборка **не подписана**, поэтому SmartScreen покажет
    «Система Windows защитила ваш компьютер»: «Подробнее» → «Выполнить в любом
    случае». Нужен WebView2 (в Windows 11 встроен; на Windows 10 установщик может
@@ -63,7 +73,8 @@ portable — `<папка>\Data\` (модели `Data\models\`, логи `Data\l
 
 ## macOS — как поставить
 
-- `Голос-arm64.zip` — Apple Silicon; `Голос-x86_64.zip` — Intel. Распакуйте,
+- `Golos-1.0.0-macos-arm64.zip` — Apple Silicon; `Golos-1.0.0-macos-x86_64.zip` —
+  Intel. Распакуйте,
   перетащите `Голос.app` в `/Applications`; при карантине:
   `xattr -dr com.apple.quarantine "/Applications/Голос.app"`.
 - Выдайте разрешения **Микрофон** и **Универсальный доступ** (Accessibility);
@@ -77,7 +88,8 @@ portable — `<папка>\Data\` (модели `Data\models\`, логи `Data\l
 
 **macOS Intel (x86_64)** — собрано и проверено вживую на Intel MacBook Air 2018
 (i5-8210Y, 8 ГБ, macOS 14.8.9): запуск приложения, мастер первого запуска,
-микрофон, живая диктовка, CLI. `Голос-x86_64.zip` — из этой локальной сборки.
+микрофон, живая диктовка, CLI. `Golos-1.0.0-macos-x86_64.zip` — из этой
+локальной сборки.
 
 **macOS Apple Silicon (arm64)** — собрано в GitHub Actions на `macos-26`:
 первый прогон — [50609388962](https://github.com/curkaniwan-web/golos/actions/runs/50609388962)
@@ -173,7 +185,7 @@ GUI-subsystem, и `& $exe` в PowerShell не ждёт его завершени
   (194 с на 4,9 с); Parakeet: 4,88 с → 2,8 с (замеры на Intel Mac).
 - Провенанс сборок: Windows (`50615478406`) и macOS arm64 (`50616745891`) —
   из `818ec65` (с новыми дефолтами скорости); macOS Intel
-  `Голос-x86_64.zip` — из локальной сборки до `818ec65` (без новых дефолтов,
+  `Golos-1.0.0-macos-x86_64.zip` — из локальной сборки до `818ec65` (без новых дефолтов,
   зато проверена вживую на Intel Mac). Замеры M5 в README — для локальной
   нативной ARM64 CPU-сборки, не для опубликованного Metal-архива; нами
   независимо не перепроверялись. Тег `v1.0.0` указывает на финальный коммит с

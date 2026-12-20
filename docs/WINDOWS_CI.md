@@ -399,6 +399,11 @@ frames[-1].save(
   the bytes; always take hashes from the artifact's `SHA256SUMS.txt`).
   Both files are inside the `golos-windows-x64` artifact, with
   `SHA256SUMS.txt` (UTF-8; Cyrillic filename intact since `242e6af`).
+  GitHub release assets, however, do not accept Cyrillic names (the upload API
+  strips them, e.g. to `-arm64.zip`), so release assets use ASCII names:
+  `Golos-1.0.0-windows-x64-setup.exe`, `Golos-1.0.0-portable-x64.zip`, etc.
+  The file bytes and SHA-256 are unchanged; the release's own `SHA256SUMS.txt`
+  lists the ASCII names.
 - **Portable zip best effort**: `build` silently installs the installer
   `/S /PORTABLE /D=<temp>` into `RUNNER_TEMP\golos-portable` and zips it. If
   that step warns/fails, the installer is still uploaded; grab the installer and

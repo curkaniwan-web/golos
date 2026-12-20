@@ -59,10 +59,16 @@
 
 | Платформа | Файл | Примечание |
 |---|---|---|
-| macOS Apple Silicon (arm64) | `Голос-arm64.zip` | собрано в GitHub Actions на `macos-26`, Metal |
-| macOS Intel (x86_64) | `Голос-x86_64.zip` | собрано на Intel MacBook Air, CPU-only |
-| Windows 10/11 x64 | `Голос_1.0.0_x64-setup.exe` | установщик NSIS, неподписанный |
+| macOS Apple Silicon (arm64) | `Golos-1.0.0-macos-arm64.zip` | собрано в GitHub Actions на `macos-26`, Metal |
+| macOS Intel (x86_64) | `Golos-1.0.0-macos-x86_64.zip` | собрано на Intel MacBook Air, CPU-only |
+| Windows 10/11 x64 | `Golos-1.0.0-windows-x64-setup.exe` | установщик NSIS, неподписанный |
 | Windows x64, portable | `Golos-1.0.0-portable-x64.zip` | распаковать и запустить `handy.exe` |
+
+Имена файлов в релизе — латиницей: GitHub не принимает кириллицу в именах
+ассетов и вырезает её. В CI-артефакте и при локальной сборке те же файлы
+называются `Голос-arm64.zip`, `Голос-x86_64.zip`,
+`Голос_1.0.0_x64-setup.exe` (содержимое и SHA-256 совпадают; хеши — в
+`SHA256SUMS.txt` релиза). Внутри архивов приложение по-прежнему `Голос.app`.
 
 Модели в архивы не входят (≈705 МБ Parakeet, ещё ≈845 МБ Whisper). Скрипты
 скачивания проверяют SHA-256 и лежат в репозитории: `scripts/download-models.sh`
@@ -70,7 +76,8 @@
 
 ### macOS
 
-Скачайте `Голос-arm64.zip` (Apple Silicon) или `Голос-x86_64.zip` (Intel),
+Скачайте `Golos-1.0.0-macos-arm64.zip` (Apple Silicon) или
+`Golos-1.0.0-macos-x86_64.zip` (Intel),
 распакуйте и перетащите `Голос.app` в `/Applications`. Если приложение скачано из
 интернета, снимите карантин или разрешите запуск в «Системные настройки →
 Конфиденциальность и безопасность → Всё равно открыть»:
@@ -125,7 +132,8 @@ cd golos
 **не подписана**, поэтому SmartScreen покажет предупреждение «Система Windows
 защитила ваш компьютер»: нажмите «Подробнее» → «Выполнить в любом случае».
 
-**Вариант 1 — установщик** `Голос_1.0.0_x64-setup.exe`:
+**Вариант 1 — установщик** `Golos-1.0.0-windows-x64-setup.exe` (в CI-артефакте
+и при локальной сборке — `Голос_1.0.0_x64-setup.exe`):
 
 - обычная установка — в `%LOCALAPPDATA%\Голос`, без прав администратора, с
   ярлыком в меню «Пуск»;
@@ -269,8 +277,10 @@ CLI для офлайн-проверки распознавания (WAV 16 кГ
   (облачный раннер Windows Server, не настольная Windows 10/11; CPU
   AMD EPYC 7763, без GPU): [run 50615478406](https://github.com/curkaniwan-web/golos/actions/runs/50615478406)
   на `818ec65` (включая новые дефолты: модель не выгружается, поток микрофона
-  остаётся открытым 30 с) — NSIS-установщик `Голос_1.0.0_x64-setup.exe`
-  (17 173 611 Б) и portable-архив `Golos-1.0.0-portable-x64.zip`
+  остаётся открытым 30 с) — NSIS-установщик
+  `Golos-1.0.0-windows-x64-setup.exe` (в CI-артефакте
+  `Голос_1.0.0_x64-setup.exe`; 17 173 611 Б) и portable-архив
+  `Golos-1.0.0-portable-x64.zip`
   (33 380 435 Б), тихая portable-установка, проверка app-local VC++ runtime и
   DLL transcribe/ggml/Vulkan в установленной папке, загрузка Parakeet V3
   скриптом `download-models.ps1` с проверкой SHA-256, офлайн-распознавание трёх
