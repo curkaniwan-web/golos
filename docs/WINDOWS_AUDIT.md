@@ -165,19 +165,24 @@
 > Примечание к ссылкам: `Handy/` и `Golos/` — локальные справочные копии на машине, где
 > выполнялся аудит; в репозиторий они не входят.
 
-## Пост-CI статус (снимок 2026-12-20 ~14:05 MSK, после прогонов 50611605573 и 50614035090)
+## Пост-CI статус (снимок 2026-12-20 ~14:35 MSK, после прогонов 50611605573, 50614035090 и 50615478406)
 
 Прогоны: [`50611605573`](https://github.com/curkaniwan-web/golos/actions/runs/50611605573)
 (`31b5b32`: build success, smoke failure из-за `& $exe` для GUI-subsystem
 бинарника; `SHA256SUMS.txt` с `?????`), исправления в `242e6af`, затем
 [`50614035090`](https://github.com/curkaniwan-web/golos/actions/runs/50614035090)
-(`242e6af`: build 12m24s + smoke 50s — **success**). Подробности —
+(`242e6af`: build 12m24s + smoke 50s — **success**) — первый зелёный прогон.
+Параллельный коммит `818ec65` («Скорость: держать модель и микрофонный поток
+тёплыми по умолчанию») пересобран и проверен в
+[`50615478406`](https://github.com/curkaniwan-web/golos/actions/runs/50615478406)
+(`818ec65`: build 12m56s + smoke 45s — **success**). Этот прогон и его
+артефакты — финальные для Windows x64. Подробности —
 [`WINDOWS_REPORT.md`](WINDOWS_REPORT.md), устройство workflow —
 [`WINDOWS_CI.md`](WINDOWS_CI.md).
 
 | Пункт аудита | Статус после CI |
 | --- | --- |
-| **BLOCKER-1** (workflow не запускался; `SHA256SUMS` ASCII; portable ZIP best-effort; placeholder в docs) | **Снят.** Оба job успешны на `242e6af`. `SHA256SUMS.txt` в UTF-8: `6687f8b1…ba6d  Голос_1.0.0_x64-setup.exe`, `667ede1e…fade0  Golos-1.0.0-portable-x64.zip`; хеши совпадают с файлами. Portable ZIP создан (33 380 034 Б), распакован и проверен локально (25 элементов, 22 DLL, 9 `ggml-cpu-*`, VAD 1 241 056 Б, маркер `Handy Portable Mode`). Placeholder в `WINDOWS_CI.md` заменён ссылками на прогоны. Portable ZIP остался best-effort в workflow (при сбое установщик всё равно загружается); в обоих прогонах он успешен, наличие проверяется при выпуске. |
+| **BLOCKER-1** (workflow не запускался; `SHA256SUMS` ASCII; portable ZIP best-effort; placeholder в docs) | **Снят.** Оба job успешны на `818ec65` (и ранее на `242e6af`). `SHA256SUMS.txt` финального прогона в UTF-8: `e2811359…dacd6329  Голос_1.0.0_x64-setup.exe`, `b4a988f6…b9de1a31  Golos-1.0.0-portable-x64.zip`; хеши совпадают с файлами. Portable ZIP создан (33 380 435 Б в `50615478406`; 33 380 034 Б в `50614035090`), распакован и проверен локально (25 элементов, 22 DLL, 9 `ggml-cpu-*`, VAD 1 241 056 Б, маркер `Handy Portable Mode`). Placeholder в `WINDOWS_CI.md` заменён ссылками на прогоны. Portable ZIP остался best-effort в workflow (при сбое установщик всё равно загружается); во всех трёх прогонах он успешен, наличие проверяется при выпуске. |
 | **HIGH-1** (app-local VC++ runtime) | **Частично снят.** В установленной portable-папке проверены `msvcp140.dll`, `msvcp140_1.dll`, `msvcp140_2.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`, `vcomp140.dll`, `transcribe.dll`, `ggml*.dll`, `ggml-vulkan.dll`, `ggml-cpu-*.dll`; smoke-скрипт теперь падает, если их нет. Portable ZIP содержит те же DLL. **Остаётся:** запуск на чистой Windows без системного VC++ Redistributable не проверялся (на `windows-latest` runtime может быть установлен). |
 | **HIGH-2** (позиция оверлея не восстанавливается) | **Не реализовано, принято как ограничение** и описано в README и `WINDOWS_REPORT.md`; компилятор Windows подтверждает неиспользуемые `load_saved_overlay_position`/`OVERLAY_STREAM_WIDTH/HEIGHT` (10 warnings). Требует ручного GUI-теста/доработки. |
 | **MEDIUM-1** (drag в `focusable(false)` WebView2) | **Не проверено** (нужен реальный рабочий стол Windows); остаётся в чек-листе. |
@@ -188,7 +193,7 @@
 | **LOW-3** (мёртвый код overlay под Windows) | Не менялось; подтверждено 10 предупреждениями компилятора. |
 | **LOW-4** (`clear_history` считает WAV, а не записи) | Не менялось. |
 | **LOW-5** (Escape не отменяет уже начавшуюся вставку) | README уточнён (в трёх местах): «Escape отменяет запись/распознавание; уже начавшуюся вставку отменить нельзя». UI-строка настроек осталась с прежней формулировкой (не переводилась в этом этапе). |
-| Компиляция/линковка MSVC, `transcribe-cpp`/Vulkan, NSIS, portable | **Подтверждено CI**: Rust release 9m20s, установщик 17 173 584 Б, `handy.exe` PE32+ x86-64, portable ZIP; `--list-devices` показывает CPU AMD EPYC 9V74; распознавание 3 клипов на CPU прошло (см. отчёт). |
+| Компиляция/линковка MSVC, `transcribe-cpp`/Vulkan, NSIS, portable | **Подтверждено CI** в `50615478406` на `818ec65`: установщик 17 173 611 Б, `handy.exe` PE32+ x86-64 (32 991 232 Б), portable ZIP 33 380 435 Б; `--list-devices` показывает CPU AMD EPYC 7763; распознавание 3 клипов на CPU прошло (1,00 / 5,94 / 4,07 с; в `50614035090` было 1,03 / 4,14 / 3,09 с на EPYC 9V74). Новые дефолты `818ec65` (`model_unload_timeout=never`, `lazy_stream_close=true`) добавлены с unit-тестом; их GUI-эффект (постоянная модель в RAM, открытый поток 30 с) не проверялся. |
 | Рантайм GUI (онбординг, микрофон, хоткеи, оверлей, вставка, трей, автозапуск, удаление, Vulkan на GPU, WebView2, SmartScreen, чистая Windows) | **Не проверялось**; переносится в ручной чек-лист на реальной Windows 10/11. |
 
 Обновлённый чек-лист: пункты «запустить workflow», «проверить DLL/portable ZIP»,

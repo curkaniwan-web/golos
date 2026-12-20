@@ -9,13 +9,13 @@ API-ключей. Основано на Handy 0.10.3 (MIT); это не Handy и
 
 | Файл | Что это | Байт | SHA-256 |
 | --- | --- | ---: | --- |
-| `Голос-arm64.zip` | macOS 11+ Apple Silicon (arm64), Metal | 15 674 043 | `90412639848524aabbcf4d0e588102f275d42fd2bd5420b2f942b0356df16ff8` |
-| `Голос-x86_64.zip` | macOS Intel (x86_64), CPU | 15 948 946 | `1014dee6ecf753eb1f22b6776605df7e81aa1dba0bdcc5a3cd17eae6834e78c` |
-| `Голос_1.0.0_x64-setup.exe` | Windows 10/11 x64, NSIS-установщик (обычный/portable), **без подписи** | 17 173 584 | `6687f8b1a38489a2d491948a5a33579752e509f978c855de393740198235ba6d` |
-| `Golos-1.0.0-portable-x64.zip` | Windows x64 portable: распаковать и запустить `handy.exe` | 33 380 034 | `667ede1e26556f60c5defa1dc1a3b13b0c1a2863de4e2e364b76f80d807fade0` |
+| `Голос-arm64.zip` | macOS 11+ Apple Silicon (arm64), Metal, сборка `818ec65` (новые дефолты скорости) | 15 673 753 | `62f51a0ffc01f8b50591c3389be1229c94fb435eefc536a96b8418cf0f5ce20a` |
+| `Голос-x86_64.zip` | macOS Intel (x86_64), CPU, сборка до `818ec65` (старые дефолты) | 15 948 946 | `1014dee6ecf753eb1f22b6776605df7e81aa1dba0bdcc5a3cd17eae6834e78c` |
+| `Голос_1.0.0_x64-setup.exe` | Windows 10/11 x64, NSIS-установщик (обычный/portable), сборка `818ec65`, **без подписи** | 17 173 611 | `e2811359880f9255769072b6bd70325a6996d07d459f647b1888d1f2dacd6329` |
+| `Golos-1.0.0-portable-x64.zip` | Windows x64 portable, сборка `818ec65`: распаковать и запустить `handy.exe` | 33 380 435 | `b4a988f64e9fc4f29ada4707163505a738928f220696c5622777287fb9de1a31` |
 | `download-models.sh` | загрузка моделей на macOS/Linux | 1 510 | `e349eda693496535ec4ec1654eb083bf9427659b6101f42160abfa5a067d36c3` |
 | `download-models.ps1` | загрузка моделей на Windows (PowerShell 5.1+/7) | 6 487 | `a7fcc6c694f204b38ca86740c7c45af26918298a5944e5ea1c841b898db575ec` |
-| `golos-windows-smoke-logs.zip` | логи и JSON дымового теста Windows CI | 17 782 | `e96a0d6ae4b6fad4e6ac4d1d38e4c75a3e7be866c011e3c3068c13ddaf481d96` |
+| `golos-windows-smoke-logs.zip` | логи и JSON дымового теста Windows CI (run `50615478406`) | 17 729 | `84b68de05ad5e007f059340e13a9e1305af6a8ef69008dfca92231bc9ed3cc32` |
 | `SHA256SUMS.txt` | контрольные суммы всех файлов выше | 633 | — |
 
 Проверка на macOS/Linux: `shasum -a 256 -c SHA256SUMS.txt`. На Windows:
@@ -79,17 +79,29 @@ portable — `<папка>\Data\` (модели `Data\models\`, логи `Data\l
 (i5-8210Y, 8 ГБ, macOS 14.8.9): запуск приложения, мастер первого запуска,
 микрофон, живая диктовка, CLI. `Голос-x86_64.zip` — из этой локальной сборки.
 
-**macOS Apple Silicon (arm64)** — собрано в GitHub Actions
-([run 50609388962](https://github.com/curkaniwan-web/golos/actions/runs/50609388962),
-`macos-26`, commit `27f62a0`): Mach-O arm64, линковка Metal/MetalKit/AVFoundation/
-CoreAudio, ad-hoc подпись с runtime-флагами, `codesign --verify --deep --strict`
-проходит. **На реальном Apple Silicon не запускалось**: скорость с Metal,
-живая диктовка и разрешения требуют проверки.
+**macOS Apple Silicon (arm64)** — собрано в GitHub Actions на `macos-26`:
+первый прогон — [50609388962](https://github.com/curkaniwan-web/golos/actions/runs/50609388962)
+(`27f62a0`), после коммита `818ec65` (новые дефолты скорости) архив
+пересобран — [50616745891](https://github.com/curkaniwan-web/golos/actions/runs/50616745891)
+(9m51s, `success`): артефакт проверен локально — SHA-256 совпал с внутренним
+`SHA256SUMS.txt`, Mach-O arm64, линковка
+Metal/MetalKit/AVFoundation/CoreAudio, ad-hoc подпись с runtime-флагами,
+`codesign --verify --deep --strict` — valid. **Этот
+Metal-архив на реальном Apple Silicon не запускался**: скорость с Metal, живая
+диктовка и разрешения требуют проверки. При этом `818ec65`/README сообщают о
+замерах **другой** сборки — локальной нативной ARM64 без Metal (CPU) — на Apple
+M5, macOS 27.2.1: Parakeet V3 4,88 с → 0,36 с, 15,93 с → 1,44 с, 60,88 с →
+5,62 с; живая диктовка 21,7 с → 1,54 с + 0,23 с вставки; x86_64 через Rosetta
+на том же M5 — 3,16 / 9,71 / 35,58 с. Эти цифры взяты из коммита/README и
+независимо не перепроверялись.
 
 **Windows x64** — собрано и проверено в GitHub Actions на `windows-latest`
 (облачный Windows Server, **не** настольная Windows 10/11), прогон
+[50615478406](https://github.com/curkaniwan-web/golos/actions/runs/50615478406)
+(commit `818ec65`): `build` — 12m56s, `smoke` — 45s, оба успешны.
+Предыдущий зелёный прогон —
 [50614035090](https://github.com/curkaniwan-web/golos/actions/runs/50614035090)
-(commit `242e6af`): `build` — 12m24s, `smoke` — 50s, оба успешны.
+(`242e6af`): 12m24s + 50s.
 
 - Собраны NSIS-установщик (`PE32` NSIS, 32-битная оболочка; приложение внутри
   x64) и portable ZIP; `handy.exe` — `PE32+ x86-64` (32 991 232 Б),
@@ -100,22 +112,27 @@ CoreAudio, ad-hoc подпись с runtime-флагами, `codesign --verify -
   `ggml.dll`, `ggml-base.dll`, `ggml-vulkan.dll`, 9 модулей `ggml-cpu-*.dll`),
   `resources\models\silero-vad-v6.2-F32.gguf` (1 241 056 Б), маркер `portable`.
 - В smoke-прогоне установщик тихо установлен в portable-режиме
-  (`/S /PORTABLE`), состав установленной папки проверен (DLL на месте),
-  Parakeet V3 скачан `download-models.ps1` с проверкой SHA-256.
-- `--list-devices`: `index=0 kind=cpu name=AMD EPYC 9V74 80-Core Processor`;
-  `--list-models --json`: Parakeet V3 установлена (705 МБ).
+  (`/S /PORTABLE`), состав установленной папки проверен
+  (`Portable install layout OK: 9 ggml-cpu-*.dll modules, VC++ runtime +
+  transcribe/ggml DLLs present`), модель Parakeet V3 взята из кэша CI
+  (`OK (already present)`), SHA-256 проверен скриптом `download-models.ps1`.
+- `--list-devices`: `index=0 kind=cpu name=AMD EPYC 7763 64-Core Processor`;
+  `--list-models --json`: 83 модели, Parakeet V3 установлена (705 МБ).
 - Офлайн-распознавание трёх русских WAV через `handy.exe --transcribe-file … --json`
   (CPU, `bound_backend=CPU`, дефолты: язык `ru`, словарь 19 терминов,
   `translate_to_english=false`):
 
 | Клип | Аудио | Распознавание | RTF | Итог |
 | --- | ---: | ---: | ---: | --- |
-| `01_short_5s.wav` | 4,88 с | 1,03 с | 4,72× | «Открой настройки и проверь, какая модель распознавания речи выбрана сейчас по умолчанию.» |
-| `05_mixed_terms.wav` | 28,89 с | 4,14 с | 6,97× | все 9 терминов (Codex, DeepSeek Harness, React, TypeScript, MCP, TradingView, Binance, Bybit, Life in Lines) на месте, переводов нет |
-| `07_translation_trap.wav` | 20,99 с | 3,09 с | 6,79× | «Лига Роботов» и «Delta IS» сохранены, текст полностью по-русски, без перевода |
+| `01_short_5s.wav` | 4,88 с | 1,00 с | 4,87× | «Открой настройки и проверь, какая модель распознавания речи выбрана сейчас по умолчанию.» |
+| `05_mixed_terms.wav` | 28,89 с | 5,94 с | 4,86× | все 9 терминов (Codex, DeepSeek Harness, React, TypeScript, MCP, TradingView, Binance, Bybit, Life in Lines) на месте, переводов нет |
+| `07_translation_trap.wav` | 20,99 с | 4,07 с | 5,16× | «Лига Роботов» и «Delta IS» сохранены, текст полностью по-русски, без перевода |
 
 Полные тексты и логи — в `golos-windows-smoke-logs.zip` и
 [`docs/WINDOWS_REPORT.md`](https://github.com/curkaniwan-web/golos/blob/main/docs/WINDOWS_REPORT.md).
+В предыдущем прогоне (`50614035090`) на AMD EPYC 9V74 было 1,03 / 4,14 /
+3,09 с (4,72× / 6,97× / 6,79×) — разброс хостед-раннеров; проверяются тексты и
+коды возврата, не тайминги.
 
 Первый прогон Windows CI
 ([50611605573](https://github.com/curkaniwan-web/golos/actions/runs/50611605573))
@@ -134,6 +151,12 @@ GUI-subsystem, и `& $exe` в PowerShell не ждёт его завершени
   «чистой» Windows без системного VC++ Redistributable и Vulkan на реальной
   видеокарте. Проверено: сборка, установка, состав DLL, CLI-распознавание и
   настройки по умолчанию.
+- **Новые дефолты скорости (`818ec65`) в GUI не проверялись**: модель теперь
+  не выгружается из памяти (`model_unload_timeout = never`), поток микрофона
+  остаётся открытым 30 с между диктовками (`lazy_stream_close = true`), поэтому
+  расход RAM выше (модель постоянно в памяти), а смена микрофона/устройства в
+  первые 30 с не проверялась. CLI-тест эти дефолты по существу не покрывает;
+  есть unit-тест `default_settings_keep_model_and_stream_warm`.
 - **Позиция панели на Windows не сохраняется** между запусками/показами: панель
   можно перетаскивать во время показа, но при следующем показе она возвращается
   к позиции по умолчанию (на macOS позиция запоминается).
@@ -146,12 +169,15 @@ GUI-subsystem, и `& $exe` в PowerShell не ждёт его завершени
   администратора. `Escape` отменяет запись/распознавание, но не уже начавшуюся
   вставку.
 - Скорость на реальном ноутбуке Windows и на GPU/Vulkan не измерялась (в CI —
-  CPU AMD EPYC 9V74). На Intel Mac Whisper Turbo для живой диктовки непригоден
+  CPU AMD EPYC). На Intel Mac Whisper Turbo для живой диктовки непригоден
   (194 с на 4,9 с); Parakeet: 4,88 с → 2,8 с (замеры на Intel Mac).
-- Windows-артефакты собраны из `242e6af`; macOS — из более ранних коммитов
-  (`27f62a0` и локальной сборки Intel). Windows-правки не меняют поведение
-  macOS, кроме текстов интерфейса; тег `v1.0.0` указывает на финальный коммит с
-  документацией.
+- Провенанс сборок: Windows (`50615478406`) и macOS arm64 (`50616745891`) —
+  из `818ec65` (с новыми дефолтами скорости); macOS Intel
+  `Голос-x86_64.zip` — из локальной сборки до `818ec65` (без новых дефолтов,
+  зато проверена вживую на Intel Mac). Замеры M5 в README — для локальной
+  нативной ARM64 CPU-сборки, не для опубликованного Metal-архива; нами
+  независимо не перепроверялись. Тег `v1.0.0` указывает на финальный коммит с
+  документацией поверх `818ec65`.
 
 ## Ссылки
 

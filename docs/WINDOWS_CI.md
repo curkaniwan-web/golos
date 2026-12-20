@@ -5,10 +5,14 @@ How «Голос» is built and smoke-tested for 64-bit Windows in GitHub Action
 - Workflow: [`.github/workflows/build-windows.yml`](../.github/workflows/build-windows.yml)
 - Actions page (run history / manual **Run workflow** button):
   <https://github.com/curkaniwan-web/golos/actions/workflows/build-windows.yml>
-- Last verified run: [`50614035090`](https://github.com/curkaniwan-web/golos/actions/runs/50614035090)
-  on `242e6af` — **success**, `build` 12m24s + `smoke` 50s (2026-12-20):
-  - build job: <https://github.com/curkaniwan-web/golos/actions/runs/50614035090/job/156176630406>
-  - smoke job: <https://github.com/curkaniwan-web/golos/actions/runs/50614035090/job/156180351939>
+- Last verified run: [`50615478406`](https://github.com/curkaniwan-web/golos/actions/runs/50615478406)
+  on `818ec65` — **success**, `build` 12m56s + `smoke` 45s (2026-12-20):
+  - build job: <https://github.com/curkaniwan-web/golos/actions/runs/50615478406/job/156181183925>
+  - smoke job: <https://github.com/curkaniwan-web/golos/actions/runs/50615478406/job/156185094964>
+- Previous green run [`50614035090`](https://github.com/curkaniwan-web/golos/actions/runs/50614035090)
+  on `242e6af` — **success**, `build` 12m24s + `smoke` 50s (the first fully
+  green Windows run; the next push `818ec65` changed only runtime defaults, so
+  it was rebuilt and re-tested as `50615478406`).
 - First run [`50611605573`](https://github.com/curkaniwan-web/golos/actions/runs/50611605573)
   on `31b5b32`: build succeeded, smoke failed because of a test-harness bug
   (`& $exe` does not wait for a GUI-subsystem binary in PowerShell; fixed in
@@ -111,7 +115,7 @@ Inside the repo checkout on the runner:
 | Item | Path |
 | --- | --- |
 | Built executable | `src-tauri/target/release/handy.exe` |
-| NSIS installer (verified name) | `src-tauri/target/release/bundle/nsis/Голос_1.0.0_x64-setup.exe` (17,173,584 bytes in run 50614035090) |
+| NSIS installer (verified name) | `src-tauri/target/release/bundle/nsis/Голос_1.0.0_x64-setup.exe` (17,173,611 bytes in run 50615478406; 17,173,584 in 50614035090) |
 | Staged DLLs | `src-tauri/transcribe-libs/*.dll` |
 | Uploaded Windows artifact | `golos-windows-x64` → installer, `Golos-1.0.0-portable-x64.zip`, `SHA256SUMS.txt` |
 | Uploaded smoke logs artifact | `golos-windows-smoke-logs` |
@@ -282,17 +286,26 @@ Expected product output (measured on the macOS x86_64 CPU build, Russian +
   не их перевод. Проверь, что фраза жди ответа осталась на русском языке.»
   (both names intact, fully Russian; minor grammar/colon differences)
 
-Windows run `50614035090` output (CPU backend, `windows-latest`):
+Windows run `50615478406` (`818ec65`, CPU backend, `windows-latest`):
 
-- `--list-devices`: `index=0 kind=cpu name=AMD EPYC 9V74 80-Core Processor vram=16378MB`.
-- `--list-models --json`: 83 models, Parakeet V3 installed (705 MB).
-- **01**: 4.876 s audio → 1.033 s (`load_ms` 304), 4.72× real time; text matches
+- `--list-devices`: `index=0 kind=cpu name=AMD EPYC 7763 64-Core Processor vram=16378MB`.
+- `--list-models --json`: 83 models, Parakeet V3 installed (705 MB). The
+  Parakeet model was already present from the workflow cache in this run
+  (`OK (already present)`), and the layout check passed
+  (`Portable install layout OK: 9 ggml-cpu-*.dll modules, VC++ runtime +
+  transcribe/ggml DLLs present`).
+- **01**: 4.876 s audio → 1.002 s (338 ms load), 4.87× real time; text matches
   the expected sentence exactly.
-- **05**: 28.886 s → 4.143 s (314 ms load), 6.97×; all 9 terms intact
+- **05**: 28.886 s → 5.939 s (352 ms load), 4.86×; all 9 terms intact
   (Codex, DeepSeek Harness, React, TypeScript, MCP, TradingView, Binance, Bybit,
   Life in Lines), plus Delta IS / Лига Роботов / App.
-- **07**: 20.991 s → 3.092 s (314 ms load), 6.79×; both names intact, fully
+- **07**: 20.991 s → 4.065 s (365 ms load), 5.16×; both names intact, fully
   Russian, no translation («…именем компании…», «…осталась на русском языке»).
+
+The earlier green run `50614035090` (`242e6af`) measured 1.033 s / 4.143 s /
+3.092 s on the same clips (CPU AMD EPYC 9V74) with identical transcriptions;
+run-to-run variance on hosted runners is noticeable, so no latency assertion
+is made.
 
 No latency/RTF thresholds are asserted — hosted Windows runners are CPU-only
 and timings vary. A passing run ends with
@@ -313,8 +326,8 @@ The workflow expects (`src-tauri/tauri.conf.json`):
   - `"installerIcon": "icons/icon.ico"`,
   - `"languages": ["Russian", "English"]`.
 - `bundle.publisher: "Голос"` and `bundle.copyright: "© 2026 Голос. Основано
-  на Handy © cjpais и участники проекта (MIT)."` — confirmed in run
-  `50614035090`: the exe's version resource reports `CompanyName` / `ProductName`
+  на Handy © cjpais и участники проекта (MIT)."` — confirmed in runs
+  `50614035090` and `50615478406`: the exe's version resource reports `CompanyName` / `ProductName`
   / `FileDescription` = «Голос», version 1.0.0 and that copyright string.
   `installer.nsi` uses `{{manufacturer}}` (from publisher) for the ARP
   `Publisher` value; ARP itself was not visually inspected.
@@ -324,6 +337,12 @@ The workflow expects (`src-tauri/tauri.conf.json`):
   never builds MSI/WiX.
 - `createUpdaterArtifacts: false` and empty updater endpoints (no updater
   signing keys here).
+- Runtime defaults since `818ec65` (unit-tested by
+  `settings.rs::default_settings_keep_model_and_stream_warm`):
+  `model_unload_timeout = Never` (model stays resident) and
+  `lazy_stream_close = true` (mic stream kept open 30 s between dictations).
+  CLI smoke in run `50615478406` passed with these defaults; GUI behaviour
+  (memory use, device switching) is not covered by CI.
 
 Optional/left at defaults: `bundle.windows.installMode` (default `currentUser`;
 the custom template handles normal vs portable via its own page/`/PORTABLE`),
@@ -369,21 +388,25 @@ frames[-1].save(
 - **Vulkan loader on the smoke runner**: the SDK step is duplicated in `smoke`
   because the x64 app dynamically loads Vulkan-related DLLs; without it the
   installed exe may fail to initialize devices/backends on a clean runner.
-- **Installer/zip naming**: verified `Голос_1.0.0_x64-setup.exe` (17,173,584 B)
-  and `Golos-1.0.0-portable-x64.zip` (33,380,034 B). `Голос_1.0.0_x64-setup.exe`
-  has SHA-256
-  `6687f8b1a38489a2d491948a5a33579752e509f978c855de393740198235ba6d`;
-  the portable zip has SHA-256
-  `667ede1e26556f60c5defa1dc1a3b13b0c1a2863de4e2e364b76f80d807fade0`.
-  Both are inside the `golos-windows-x64` artifact, with `SHA256SUMS.txt`
-  (UTF-8; Cyrillic filename intact since `242e6af`).
+- **Installer/zip naming**: verified in run `50615478406`
+  (`818ec65`): `Голос_1.0.0_x64-setup.exe` (17,173,611 B, SHA-256
+  `e2811359880f9255769072b6bd70325a6996d07d459f647b1888d1f2dacd6329`) and
+  `Golos-1.0.0-portable-x64.zip` (33,380,435 B, SHA-256
+  `b4a988f64e9fc4f29ada4707163505a738928f220696c5622777287fb9de1a31`).
+  The earlier green run `50614035090` produced 17,173,584 B /
+  `6687f8b1…ba6d` and 33,380,034 B / `667ede1e…fade0` for the same
+  `version`/`productName` (timestamps and the `818ec65` settings changes move
+  the bytes; always take hashes from the artifact's `SHA256SUMS.txt`).
+  Both files are inside the `golos-windows-x64` artifact, with
+  `SHA256SUMS.txt` (UTF-8; Cyrillic filename intact since `242e6af`).
 - **Portable zip best effort**: `build` silently installs the installer
   `/S /PORTABLE /D=<temp>` into `RUNNER_TEMP\golos-portable` and zips it. If
   that step warns/fails, the installer is still uploaded; grab the installer and
-  choose Portable in its UI (or run `/S /PORTABLE /D=<dir>` yourself). Both
-  runs so far produced the zip (33,380,034 B in `50614035090`; the zip was
-  unpacked and inspected locally: 22 DLLs, 9 `ggml-cpu-*` modules, `handy.exe`
-  x86-64, `resources\models\silero-vad-v6.2-F32.gguf`, `portable` marker).
+  choose Portable in its UI (or run `/S /PORTABLE /D=<dir>` yourself). All runs
+  so far produced the zip (33,380,435 B in `50615478406`, 33,380,034 B in
+  `50614035090`; the run-3 zip was unpacked and inspected locally: 22 DLLs,
+  9 `ggml-cpu-*` modules, `handy.exe` x86-64,
+  `resources\models\silero-vad-v6.2-F32.gguf` 1,241,056 B, `portable` marker).
 - **NSIS languages**: `["Russian", "English"]` selects NSIS/Tauri built-in page
   languages; some strings hard-coded in the custom template (install-type page
   etc.) remain English. The installer's default language follows the OS locale.
@@ -391,11 +414,11 @@ frames[-1].save(
   machine without WebView2 (Windows 11 and current Windows 10 usually have it).
   For offline deployment configure `bundle.windows.webviewInstallMode`
   (`embedBootstrapper` or `offlineInstaller`), which enlarges the installer.
-- **Build time**: run `50614035090` took 12m24s for `build` (Rust release
-  `Finished in 9m 20s` with a warm cache) and 50s for `smoke`; the first run
-  (`50611605573`, cold cache, waiting for a runner) took ~19m. Allow up to
-  30–40 min on a cold cache. `timeout-minutes` is 90 for `build`, 45 for
-  `smoke`.
+- **Build time**: run `50615478406` took 12m56s for `build` and 45s for `smoke`;
+  run `50614035090` took 12m24s (Rust release `Finished in 9m 20s` with a warm
+  cache) and 50s; the first run (`50611605573`, cold cache, waiting for a
+  runner) took ~19m. Allow up to 30–40 min on a cold cache. `timeout-minutes`
+  is 90 for `build`, 45 for `smoke`.
 - **Model size**: Parakeet V3 is ~705 MB; CI caches it across smoke runs by
   SHA-256 key. A cache miss downloads it from Hugging Face on the runner.
 - **If the build fails**:

@@ -113,8 +113,10 @@ cd golos
 
 **Статус проверки.** Сборка, тихая portable-установка, проверка состава DLL и
 офлайн-распознавание русских WAV через CLI прошли в GitHub Actions
-([run 50614035090](https://github.com/curkaniwan-web/golos/actions/runs/50614035090),
-`windows-latest`, CPU). Интерактивный GUI (микрофон, горячая клавиша, оверлей,
+([run 50615478406](https://github.com/curkaniwan-web/golos/actions/runs/50615478406)
+на `818ec65`, `windows-latest`, CPU; предыдущий зелёный прогон —
+[50614035090](https://github.com/curkaniwan-web/golos/actions/runs/50614035090)).
+Интерактивный GUI (микрофон, горячая клавиша, оверлей,
 вставка, мастер первого запуска) на реальной Windows 10/11 **не проверялся** —
 подробности и чек-лист в [`docs/WINDOWS_REPORT.md`](docs/WINDOWS_REPORT.md).
 
@@ -265,17 +267,21 @@ CLI для офлайн-проверки распознавания (WAV 16 кГ
 
 - Windows-версия x64 собрана и проверена в GitHub Actions на `windows-latest`
   (облачный раннер Windows Server, не настольная Windows 10/11; CPU
-  AMD EPYC 9V74, без GPU): [run 50614035090](https://github.com/curkaniwan-web/golos/actions/runs/50614035090)
-  — NSIS-установщик `Голос_1.0.0_x64-setup.exe` (17 173 584 Б) и portable-архив
-  `Golos-1.0.0-portable-x64.zip` (33 380 034 Б), тихая portable-установка,
-  проверка app-local VC++ runtime и DLL transcribe/ggml/Vulkan в установленной
-  папке, загрузка Parakeet V3 скриптом `download-models.ps1` с проверкой
-  SHA-256, офлайн-распознавание трёх русских WAV встроенным CLI `handy.exe` с
-  дефолтами продукта (язык `ru`, словарь 19 терминов, без перевода): 5 с → 1,03 с,
-  29 с → 4,14 с, 21 с → 3,09 с на CPU; все проверки прошли. Хеши и логи —
-  в `SHA256SUMS.txt` и `golos-windows-smoke-logs.zip` релиза. Первый прогон
-  (`50611605573`) собрал установщик, но smoke упал из-за ошибки тестового
-  скрипта (`& exe` не ждёт GUI-subsystem процесс); исправлено в `242e6af`.
+  AMD EPYC 7763, без GPU): [run 50615478406](https://github.com/curkaniwan-web/golos/actions/runs/50615478406)
+  на `818ec65` (включая новые дефолты: модель не выгружается, поток микрофона
+  остаётся открытым 30 с) — NSIS-установщик `Голос_1.0.0_x64-setup.exe`
+  (17 173 611 Б) и portable-архив `Golos-1.0.0-portable-x64.zip`
+  (33 380 435 Б), тихая portable-установка, проверка app-local VC++ runtime и
+  DLL transcribe/ggml/Vulkan в установленной папке, загрузка Parakeet V3
+  скриптом `download-models.ps1` с проверкой SHA-256, офлайн-распознавание трёх
+  русских WAV встроенным CLI `handy.exe` с дефолтами продукта (язык `ru`,
+  словарь 19 терминов, без перевода): 5 с → 1,00 с, 29 с → 5,94 с, 21 с →
+  4,07 с на CPU; все проверки прошли. Хеши и логи — в `SHA256SUMS.txt` и
+  `golos-windows-smoke-logs.zip` релиза. Предыдущий зелёный прогон —
+  [50614035090](https://github.com/curkaniwan-web/golos/actions/runs/50614035090)
+  на `242e6af`; первый прогон (`50611605573`) собрал установщик, но smoke упал
+  из-за ошибки тестового скрипта (`& exe` не ждёт GUI-subsystem процесс);
+  исправлено в `242e6af`.
 - **Интерактивный GUI на реальном рабочем столе Windows не проверялся**: захват
   микрофона, глобальная горячая клавиша `Ctrl+Space`, перетаскивание панели,
   трей, вставка в активное окно, мастер первого запуска и разрешение микрофона
