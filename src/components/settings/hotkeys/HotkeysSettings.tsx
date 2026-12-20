@@ -7,6 +7,7 @@ import { ShortcutActivationSetting } from "../ShortcutActivation";
 import { HoldThreshold } from "../debug/HoldThreshold";
 import { useSettings } from "../../../hooks/useSettings";
 import { useOsType } from "../../../hooks/useOsType";
+import { defaultShortcutLabel } from "../../../lib/utils/keyboard";
 
 export const HotkeysSettings: React.FC = () => {
   const { t } = useTranslation();
@@ -20,7 +21,9 @@ export const HotkeysSettings: React.FC = () => {
     <div className="max-w-3xl w-full mx-auto space-y-6">
       <SectionHeading
         title={t("settings.sections.hotkeys")}
-        description={t("settings.hotkeys.note")}
+        description={t("settings.hotkeys.note", {
+          shortcut: defaultShortcutLabel(osType),
+        })}
       />
 
       <SettingsGroup title={t("settings.groups.hotkeys")}>

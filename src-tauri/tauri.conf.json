@@ -33,6 +33,8 @@
       "resources/**/*"
     ],
     "license": "MIT",
+    "publisher": "Голос",
+    "copyright": "© 2026 Голос. Основано на Handy © cjpais и участники проекта (MIT).",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -76,10 +78,10 @@
       }
     },
     "windows": {
-      "signCommand": "trusted-signing-cli -e https://eus.codesigning.azure.net/ -a CJ-Signing -c cjpais-dev -d Handy %1",
       "nsis": {
         "template": "nsis/installer.nsi",
-        "installerIcon": "icons/icon.ico"
+        "installerIcon": "icons/icon.ico",
+        "languages": ["Russian", "English"]
       }
     }
   },

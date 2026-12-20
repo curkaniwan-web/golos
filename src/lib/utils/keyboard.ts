@@ -266,6 +266,24 @@ export const bindingKeys = (binding: string | null | undefined): string[] =>
 export const isOnlyModifiers = (keys: string[]): boolean =>
   keys.length > 0 && keys.every((k) => MODIFIERS.includes(k.toLowerCase()));
 
+/**
+ * The default transcribe shortcut for an OS, in the same compact form the
+ * backend uses in `settings.rs::get_default_settings`. Shown in copy that
+ * names the default before the user has changed it.
+ */
+export const defaultShortcutLabel = (osType: OSType): string => {
+  switch (osType) {
+    case "macos":
+      return "Control+Option+Space";
+    case "windows":
+      return "Ctrl+Space";
+    case "linux":
+      return "Ctrl+Alt+Space";
+    default:
+      return "Alt+Space";
+  }
+};
+
 // Labels as printed on the keys; a key's side (option_left) isn't printed.
 const MAC_KEYCAPS: Record<string, string> = {
   option: "⌥",

@@ -738,7 +738,7 @@
         "title": "Clear history"
       },
       "saveHistory": {
-        "description": "Keep transcriptions and audio on this Mac. Turning this off deletes all saved entries and audio.",
+        "description": "Keep transcriptions and audio on this computer. Turning this off deletes all saved entries and audio.",
         "label": "Save dictation history"
       }
     },
@@ -878,7 +878,7 @@
         "title": "Billentyűzet-diagnosztika",
         "description": "Ellenőrzi, eljutnak-e a billentyűesemények a Голосhez. Csak az események számát rögzíti, soha azt, hogy mely billentyűket nyomod meg.",
         "run": "10 mp-es diagnosztika futtatása",
-        "running": "Figyelés… nyomd meg néhányszor a billentyűparancsodat (pl. Option+Space)",
+        "running": "Figyelés… nyomd meg néhányszor a billentyűparancsodat (pl. {{shortcut}})",
         "secureInputLabel": "Biztonságos bevitel",
         "enabled": "bekapcsolva",
         "disabled": "kikapcsolva",
@@ -932,7 +932,7 @@
         "description": "Голос is based on Handy's source code under the MIT licence. Thanks to CJ Pais and the project's contributors.",
         "title": "Built on Handy"
       },
-      "description": "Голос is a free local voice-input app for macOS. It is built on the open-source Handy project (MIT).",
+      "description": "Голос is a free local voice-input app for macOS and Windows. It is built on the open-source Handy project (MIT).",
       "licenses": {
         "description": "The recognition models are distributed by their authors; their licences belong to them.",
         "details": "Parakeet V3 — CC BY 4.0 (© NVIDIA). Whisper Large v3 Turbo — MIT (© OpenAI). See each model's page for the full licence text.",
@@ -957,7 +957,7 @@
       "recognition": "Speech recognition"
     },
     "hotkeys": {
-      "note": "Escape cancels recording, transcription and pasting. Hold and toggle modes are supported; the default shortcut is Control+Option+Space."
+      "note": "Escape cancels recording, transcription and pasting. Hold and toggle modes are supported; the default shortcut is {{shortcut}}."
     },
     "privacy": {
       "data": {
@@ -968,12 +968,12 @@
         "points": {
           "history": "When dictation history is off, no entries or audio are kept, and anything already saved is deleted.",
           "models": "Recognition models are downloaded once when you choose them, then run offline.",
-          "noCloud": "No cloud services, API keys or subscriptions — recognition runs only on this Mac.",
-          "noScreen": "No screen recording: the app only needs the microphone and Accessibility (for shortcuts and pasting).",
+          "noCloud": "No cloud services, API keys or subscriptions — recognition runs only on this computer.",
+          "noScreen": "No screen recording: the app only needs the microphone and, on macOS, Accessibility (for shortcuts and pasting).",
           "noTelemetry": "No telemetry, no analytics and no hidden requests.",
           "updates": "Update checks are always off: the app never contacts an update server."
         },
-        "title": "Everything stays on this Mac"
+        "title": "Everything stays on this computer"
       },
       "updateChecks": {
         "description": "Update checks are off: Голос never contacts an update server.",

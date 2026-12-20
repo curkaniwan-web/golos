@@ -1011,6 +1011,16 @@ pub fn get_default_settings() -> AppSettings {
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
     let default_shortcut = "alt+space";
 
+    // Fresh macOS installs open straight in the app: the permission prompts are
+    // the only first-run step. Windows and other platforms start with the full
+    // onboarding (microphone permission, model download, Try it). Existing
+    // stores keep their own value; `apply_settings_migrations` only fills a
+    // missing `onboarding_completed` for upgrades.
+    #[cfg(target_os = "macos")]
+    let onboarding_completed = true;
+    #[cfg(not(target_os = "macos"))]
+    let onboarding_completed = false;
+
     let mut bindings = HashMap::new();
     bindings.insert(
         "transcribe".to_string(),
@@ -1073,10 +1083,9 @@ pub fn get_default_settings() -> AppSettings {
         // id; the wrong shape is silently cleared at startup.
         selected_model: "handy-computer/parakeet-tdt-0.6b-v3-gguf/parakeet-tdt-0.6b-v3-Q8_0.gguf"
             .to_string(),
-        // «Голос» opens ready to dictate: the first launch goes straight to
-        // the microphone/accessibility permission prompts instead of a
-        // multi-page product tour.
-        onboarding_completed: true,
+        // Fresh macOS installs skip the tour; Windows and other platforms open
+        // Welcome so the microphone and a model get set up first.
+        onboarding_completed,
         always_on_microphone: false,
         spoken_languages: Vec::new(),
         selected_microphone: None,
@@ -1878,6 +1887,16 @@ mod tests {
             settings.settings_schema_version,
             CURRENT_SETTINGS_SCHEMA_VERSION
         );
+    }
+
+    #[test]
+    fn fresh_install_onboarding_default_matches_platform() {
+        let settings = get_default_settings();
+        // macOS opens straight in the app; Windows and Linux run Welcome first.
+        #[cfg(target_os = "macos")]
+        assert!(settings.onboarding_completed);
+        #[cfg(not(target_os = "macos"))]
+        assert!(!settings.onboarding_completed);
     }
 
     #[cfg(not(target_os = "linux"))]

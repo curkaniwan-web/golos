@@ -730,7 +730,7 @@
       "dropDescription": "It'll show up in History.",
       "saveHistory": {
         "label": "Save dictation history",
-        "description": "Keep transcriptions and audio on this Mac. Turning this off deletes all saved entries and audio."
+        "description": "Keep transcriptions and audio on this computer. Turning this off deletes all saved entries and audio."
       },
       "clear": {
         "title": "Clear history",
@@ -878,7 +878,7 @@
         "title": "Keyboard Diagnostic",
         "description": "Checks whether keyboard events reach Голос. Only event counts are recorded — never which keys you press.",
         "run": "Run 10s diagnostic",
-        "running": "Listening… press your shortcut a few times (e.g. Option+Space)",
+        "running": "Listening… press your shortcut a few times (e.g. {{shortcut}})",
         "secureInputLabel": "Secure Input",
         "enabled": "enabled",
         "disabled": "disabled",
@@ -927,7 +927,7 @@
           "details": "The local speech-to-text in Голос is built on transcribe.cpp and ggml. Thanks to the amazing work by Georgi Gerganov and contributors."
         }
       },
-      "description": "Голос is a free local voice-input app for macOS. It is built on the open-source Handy project (MIT).",
+      "description": "Голос is a free local voice-input app for macOS and Windows. It is built on the open-source Handy project (MIT).",
       "attribution": {
         "title": "Built on Handy",
         "description": "Голос is based on Handy's source code under the MIT licence. Thanks to CJ Pais and the project's contributors.",
@@ -958,7 +958,7 @@
       "history": "Storage"
     },
     "hotkeys": {
-      "note": "Escape cancels recording, transcription and pasting. Hold and toggle modes are supported; the default shortcut is Control+Option+Space."
+      "note": "Escape cancels recording, transcription and pasting. Hold and toggle modes are supported; the default shortcut is {{shortcut}}."
     },
     "dictionary": {
       "note": "The dictionary helps the model recognize names and terms: they are passed as hints, so spelling and capitalisation come out right more often. It never changes the meaning of what you said and does not correct ordinary words.",
@@ -970,12 +970,12 @@
     },
     "privacy": {
       "local": {
-        "title": "Everything stays on this Mac",
+        "title": "Everything stays on this computer",
         "description": "Голос is a local voice-input app. It does not send your speech, transcriptions or settings to the internet.",
         "points": {
-          "noCloud": "No cloud services, API keys or subscriptions — recognition runs only on this Mac.",
+          "noCloud": "No cloud services, API keys or subscriptions — recognition runs only on this computer.",
           "noTelemetry": "No telemetry, no analytics and no hidden requests.",
-          "noScreen": "No screen recording: the app only needs the microphone and Accessibility (for shortcuts and pasting).",
+          "noScreen": "No screen recording: the app only needs the microphone and, on macOS, Accessibility (for shortcuts and pasting).",
           "history": "When dictation history is off, no entries or audio are kept, and anything already saved is deleted.",
           "updates": "Update checks are always off: the app never contacts an update server.",
           "models": "Recognition models are downloaded once when you choose them, then run offline."

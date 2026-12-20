@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { commands, type KeyboardDiagnosticReport } from "@/bindings";
 import { useOsType } from "../../../hooks/useOsType";
+import { defaultShortcutLabel } from "../../../lib/utils/keyboard";
 
 /**
  * Count-only keyboard capture test (macOS).
@@ -91,7 +92,9 @@ export const KeyboardDiagnostic: React.FC = () => {
       </div>
       {running && (
         <p className="text-sm animate-pulse">
-          {t("settings.debug.keyboardDiagnostic.running")}
+          {t("settings.debug.keyboardDiagnostic.running", {
+            shortcut: defaultShortcutLabel(osType),
+          })}
         </p>
       )}
       {error !== null && (

@@ -1,0 +1,487 @@
+name: Build Windows (x64)
+
+# Builds the unsigned «Голос» Windows x64 installer (NSIS) + portable zip on
+# windows-latest, then smoke-tests the installed binary's headless CLI on real
+# Russian audio with the pinned Parakeet V3 model.
+#
+# Windows x64 recipe (mirrors upstream Handy's proven Windows steps):
+#   * Vulkan SDK + SPIRV-Headers (x64 transcribe-cpp enables the Vulkan backend)
+#   * HANDY_VC_REDIST_DIRS -> app-local VC++ CRT + OpenMP DLL staging
+#   * `bun run tauri build --bundles nsis` -> src-tauri/target/release/bundle/nsis/*.exe
+# No signing / no secrets: no Azure trusted-signing-cli, no updater artifacts.
+# See docs/WINDOWS_CI.md for paths, smoke expectations and caveats.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # ggml / transcribe-cpp CMake projects predate CMake 4's policy floor.
+  CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+
+jobs:
+  build:
+    name: Build «Голос» x64 (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Enable long paths (Windows)
+        shell: pwsh
+        run: |
+          New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" `
+            -Name "LongPathsEnabled" -Value 1 -PropertyType DWORD -Force | Out-Null
+          git config --system core.longpaths true
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Setup Rust (x86_64-pc-windows-msvc)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+          key: windows-x64-golos-v1
+          cache-bin: false
+
+      - name: Environment info
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Write-Host "Runner: $env:RUNNER_OS / $env:RUNNER_ARCH"
+          bun --version
+          rustc --version
+          cargo --version
+          (cmake --version | Select-Object -First 1)
+          node --version
+
+      # x64 transcribe-cpp enables the Vulkan backend, so ggml-vulkan is built.
+      # The Vulkan SDK provides the loader/headers/glslc; SPIRV-Headers (below)
+      # supplies the missing SPIRV-HeadersConfig.cmake for ggml's configure.
+      - name: Install Vulkan SDK (Windows x64)
+        uses: humbletim/install-vulkan-sdk@v1.2
+        with:
+          version: 1.4.309.0
+          cache: true
+
+      - name: Install SPIRV-Headers for ggml-vulkan (Windows x64)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = $env:VCPKG_INSTALLATION_ROOT
+          if (-not $root) {
+            throw 'VCPKG_INSTALLATION_ROOT is not set on this runner; cannot install SPIRV-Headers'
+          }
+          $vcpkg = Join-Path $root 'vcpkg.exe'
+          if (-not (Test-Path -LiteralPath $vcpkg)) { $vcpkg = 'vcpkg' }
+          & $vcpkg install spirv-headers:x64-windows
+          if ($LASTEXITCODE -ne 0) {
+            throw "vcpkg install spirv-headers:x64-windows failed (exit $LASTEXITCODE)"
+          }
+          $prefix = "$root/installed/x64-windows" -replace '\\', '/'
+          $combined = if ($env:CMAKE_PREFIX_PATH) { "$prefix;$env:CMAKE_PREFIX_PATH" } else { $prefix }
+          Add-Content -Path $env:GITHUB_ENV -Value "CMAKE_PREFIX_PATH=$combined"
+          Write-Host "CMAKE_PREFIX_PATH=$combined"
+
+      # App-local VC++ runtime: build.rs copies msvcp140*/vcruntime140*/vcomp140*
+      # from these dirs into src-tauri/transcribe-libs/, which the Windows bundle
+      # config ships next to handy.exe. Same VS install that compiled the code.
+      # x64 also needs vcomp140.dll for ggml OpenMP.
+      - name: Locate VC++ runtime redist for app-local bundling
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path -LiteralPath $vswhere)) {
+            throw "vswhere.exe not found at $vswhere"
+          }
+          $vsRoot = & $vswhere -latest -products * -property installationPath
+          if (-not $vsRoot) { throw 'vswhere found no Visual Studio installation' }
+          $versionFile = Join-Path $vsRoot 'VC\Auxiliary\Build\Microsoft.VCRedistVersion.default.txt'
+          $redistVersion = (Get-Content -Raw -LiteralPath $versionFile).Trim()
+          $archDir = Join-Path $vsRoot "VC\Redist\MSVC\$redistVersion\x64"
+          if (-not (Test-Path -LiteralPath $archDir)) {
+            throw "VC++ redist x64 dir not found: $archDir"
+          }
+          # Glob the VC generation folder; the runtime DLL names stay ABI-stable.
+          $crt = Get-ChildItem -LiteralPath $archDir -Directory -Filter 'Microsoft.VC*.CRT' |
+            Sort-Object Name | Select-Object -Last 1
+          if (-not $crt -or -not (Test-Path -LiteralPath (Join-Path $crt.FullName 'msvcp140.dll'))) {
+            throw "VC++ CRT redist dir not found or incomplete under: $archDir"
+          }
+          $omp = Get-ChildItem -LiteralPath $archDir -Directory -Filter 'Microsoft.VC*.OpenMP' |
+            Sort-Object Name | Select-Object -Last 1
+          if (-not $omp -or -not (Test-Path -LiteralPath (Join-Path $omp.FullName 'vcomp140.dll'))) {
+            throw "VC++ OpenMP redist dir not found or incomplete under: $archDir"
+          }
+          $dirs = "$($crt.FullName);$($omp.FullName)"
+          Write-Host "HANDY_VC_REDIST_DIRS=$dirs"
+          Add-Content -Path $env:GITHUB_ENV -Value "HANDY_VC_REDIST_DIRS=$dirs"
+
+      - name: Install frontend dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          # --frozen-lockfile is the default; upstream Handy uses plain
+          # `bun install` on Windows, so fall back rather than stall on a
+          # platform lockfile quirk (the warning is visible in the job log).
+          if ! bun install --frozen-lockfile; then
+            echo "::warning::bun install --frozen-lockfile failed; retrying with plain 'bun install' (upstream Windows recipe)."
+            bun install
+          fi
+
+      # Fail fast with a clear message if config regressed to the old Handy
+      # Azure signing command (there is no trusted-signing-cli / Azure secret
+      # here, and this build is intentionally unsigned).
+      - name: Preflight config (unsigned NSIS build)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $conf = Get-Content -Raw -Encoding UTF8 -LiteralPath 'src-tauri/tauri.conf.json' | ConvertFrom-Json
+          $win = $conf.bundle.windows
+          if ($null -eq $win) { throw 'src-tauri/tauri.conf.json has no bundle.windows section' }
+          if ($win.PSObject.Properties.Name -contains 'signCommand') {
+            throw 'bundle.windows.signCommand is set in src-tauri/tauri.conf.json, but this workflow builds unsigned (no Handy/Azure trusted-signing-cli). Remove signCommand before building.'
+          }
+          $nsis = $win.nsis
+          if ($null -eq $nsis) { throw 'bundle.windows.nsis is missing from src-tauri/tauri.conf.json' }
+          $template = Join-Path 'src-tauri' $nsis.template
+          if (-not (Test-Path -LiteralPath $template)) { throw "NSIS template not found: $template" }
+          $icon = Join-Path 'src-tauri' $nsis.installerIcon
+          if (-not (Test-Path -LiteralPath $icon)) { throw "NSIS installer icon not found: $icon" }
+          Write-Host "ProductName: $($conf.productName) | Identifier: $($conf.identifier) | Version: $($conf.version) | Exe: handy.exe"
+          Write-Host "NSIS languages: $($nsis.languages -join ', ')"
+          Write-Host "NSIS template: $($nsis.template); installer icon: $($nsis.installerIcon)"
+
+      - name: Build with Tauri (NSIS installer)
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun run tauri build --bundles nsis
+
+      - name: Verify build outputs and package artifacts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content -Raw -Encoding UTF8 -LiteralPath 'src-tauri/tauri.conf.json' | ConvertFrom-Json).version
+          $releaseDir = 'src-tauri/target/release'
+
+          $exe = Join-Path $releaseDir 'handy.exe'
+          if (-not (Test-Path -LiteralPath $exe)) { throw "Missing built binary: $exe" }
+          $exeInfo = Get-Item -LiteralPath $exe
+          Write-Host ("Built exe: {0} ({1:N0} bytes)" -f $exeInfo.FullName, $exeInfo.Length)
+
+          $installers = @(Get-ChildItem -LiteralPath (Join-Path $releaseDir 'bundle/nsis') -Filter '*.exe' -ErrorAction SilentlyContinue)
+          if ($installers.Count -eq 0) { throw "No NSIS installer found under $releaseDir/bundle/nsis" }
+          $installerNames = ($installers | ForEach-Object { $_.Name + ' (' + $_.Length + ' bytes)' }) -join ', '
+          Write-Host "NSIS installer(s): $installerNames"
+
+          # VC++ runtime staging is mandatory for every Windows build (issue #1527);
+          # x64 also ships dynamic transcribe/ggml backend DLLs next to handy.exe.
+          $stagedDlls = @(Get-ChildItem -LiteralPath 'src-tauri/transcribe-libs' -Filter '*.dll' -ErrorAction SilentlyContinue)
+          if ($stagedDlls.Count -eq 0) {
+            throw 'src-tauri/transcribe-libs contains no DLLs; app-local VC++ runtime was not staged (is HANDY_VC_REDIST_DIRS set?)'
+          }
+          foreach ($required in @('msvcp140.dll', 'vcruntime140.dll', 'vcomp140.dll')) {
+            if (-not ($stagedDlls | Where-Object { $_.Name -ieq $required })) {
+              throw "Staging is missing $required in src-tauri/transcribe-libs"
+            }
+          }
+          if (-not ($stagedDlls | Where-Object { $_.Name -like '*transcribe*' })) {
+            throw 'Staging is missing transcribe runtime DLLs in src-tauri/transcribe-libs'
+          }
+          if (-not ($stagedDlls | Where-Object { $_.Name -like '*ggml*' })) {
+            throw 'Staging is missing ggml runtime DLLs in src-tauri/transcribe-libs'
+          }
+          $dllNames = ($stagedDlls | ForEach-Object { $_.Name }) -join ', '
+          Write-Host "Staged DLLs ($($stagedDlls.Count)): $dllNames"
+
+          $assets = Join-Path $env:GITHUB_WORKSPACE 'release-assets'
+          New-Item -ItemType Directory -Force -Path $assets | Out-Null
+          foreach ($installer in $installers) {
+            Copy-Item -LiteralPath $installer.FullName -Destination $assets -Force
+          }
+
+          # Portable zip: silent portable NSIS install into a clean temp dir, then
+          # zip the installed layout (handy.exe + DLLs + resources + portable marker
+          # + Data\). Best effort: if this fails the installer still gets uploaded.
+          try {
+            $portableDir = Join-Path $env:RUNNER_TEMP 'golos-portable'
+            New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
+            $installer = $installers[0]
+            $proc = Start-Process -FilePath $installer.FullName `
+              -ArgumentList @('/S', '/PORTABLE', "/D=$portableDir") -Wait -PassThru
+            if ($proc.ExitCode -ne 0) {
+              throw "silent portable install exited $($proc.ExitCode)"
+            }
+            if (-not (Test-Path -LiteralPath (Join-Path $portableDir 'handy.exe'))) {
+              throw 'portable install is missing handy.exe'
+            }
+            if (-not (Test-Path -LiteralPath (Join-Path $portableDir 'portable'))) {
+              throw 'portable install did not create the portable marker file'
+            }
+            $portableZip = Join-Path $assets "Golos-$version-portable-x64.zip"
+            Compress-Archive -Path (Join-Path $portableDir '*') -DestinationPath $portableZip -Force
+            Write-Host ("Portable zip: {0} ({1:N0} bytes)" -f $portableZip, (Get-Item -LiteralPath $portableZip).Length)
+          } catch {
+            Write-Warning "Portable zip was not created (installer artifact is still uploaded): $($_.Exception.Message)"
+          }
+
+          $checksums = Join-Path $assets 'SHA256SUMS.txt'
+          Get-ChildItem -LiteralPath $assets -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } |
+            Sort-Object Name | ForEach-Object {
+              $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+              Write-Host ("{0}  {1}  ({2:N0} bytes)" -f $hash, $_.Name, $_.Length)
+              "$hash  $($_.Name)" | Add-Content -Path $checksums -Encoding ASCII
+            }
+          Write-Host '--- release-assets:'
+          Get-ChildItem -LiteralPath $assets | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Host
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: golos-windows-x64
+          path: release-assets/
+          retention-days: 30
+          if-no-files-found: error
+
+  # Runs after the installer artifact is uploaded; a smoke failure does not
+  # delete the artifact. Installs the real NSIS installer silently in portable
+  # mode, downloads the pinned Parakeet V3 model with the shipped PowerShell
+  # script, and transcribes committed Russian test audio headlessly.
+  smoke:
+    name: Smoke-test «Голос» CLI (Windows x64, Parakeet V3)
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      # Same Vulkan SDK as the build job: the x64 package ships dynamic
+      # transcribe/ggml-vulkan DLLs, so the smoke runner needs the Vulkan
+      # loader/runtime present (upstream only audits Windows inside its build
+      # job, where the SDK is installed).
+      - name: Install Vulkan SDK (Windows x64)
+        uses: humbletim/install-vulkan-sdk@v1.2
+        with:
+          version: 1.4.309.0
+          cache: true
+
+      - name: Download installer artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: golos-windows-x64
+          path: artifact
+
+      # Portable data dir = <install dir>\Data, so models live in smoke-run\Data\models.
+      - name: Cache Parakeet V3 model
+        uses: actions/cache@v4
+        with:
+          path: smoke-run/Data/models
+          key: parakeet-tdt-0.6b-v3-Q8_0-5859f77944efcd8eafa23a6350731960b2b55b2203df51f319665c807d802cc7
+
+      - name: Silent portable install
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Get-ChildItem -LiteralPath 'artifact' -Filter '*.exe' -Recurse | Select-Object -First 1
+          if (-not $installer) { throw 'No installer .exe found in the downloaded artifact' }
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'smoke-run'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Write-Host "Installing $($installer.Name) in portable mode to $dir"
+          $proc = Start-Process -FilePath $installer.FullName -ArgumentList @('/S', '/PORTABLE', "/D=$dir") -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "Silent portable install failed with exit code $($proc.ExitCode)" }
+          $exe = Join-Path $dir 'handy.exe'
+          if (-not (Test-Path -LiteralPath $exe)) { throw "Portable install is missing handy.exe under $dir" }
+          $marker = Join-Path $dir 'portable'
+          if (-not (Test-Path -LiteralPath $marker)) { throw 'Portable install did not create the portable marker file' }
+          Write-Host "Portable marker: $(Get-Content -Raw -LiteralPath $marker)"
+          Get-ChildItem -LiteralPath $dir | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Host
+          Add-Content -Path $env:GITHUB_ENV -Value "GOLOS_EXE=$exe"
+          Add-Content -Path $env:GITHUB_ENV -Value "PORTABLE_DIR=$dir"
+
+      - name: Download Parakeet V3 model (pinned, SHA-256 verified)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $models = Join-Path $env:GITHUB_WORKSPACE 'smoke-run\Data\models'
+          $script = Join-Path $env:GITHUB_WORKSPACE 'scripts\download-models.ps1'
+          & pwsh -NoProfile -ExecutionPolicy Bypass -File $script -ModelDir $models
+          if ($LASTEXITCODE -ne 0) { throw "download-models.ps1 failed (exit $LASTEXITCODE)" }
+
+      - name: CLI smoke test - Russian transcription
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $utf8 = [System.Text.UTF8Encoding]::new($false)
+          [Console]::OutputEncoding = $utf8
+          $OutputEncoding = $utf8
+
+          $exe = $env:GOLOS_EXE
+          if (-not $exe -or -not (Test-Path -LiteralPath $exe)) { throw "GOLOS_EXE is not set or missing: $exe" }
+          $repo = $env:GITHUB_WORKSPACE
+          $model = 'handy-computer/parakeet-tdt-0.6b-v3-gguf/parakeet-tdt-0.6b-v3-Q8_0.gguf'
+          $logs = Join-Path $repo 'smoke-logs'
+          New-Item -ItemType Directory -Force -Path $logs | Out-Null
+          $failed = @()
+          $vulkanLoader = Join-Path $env:SystemRoot 'System32\vulkan-1.dll'
+          Write-Host "Vulkan loader $vulkanLoader present: $(Test-Path -LiteralPath $vulkanLoader)"
+
+          Write-Host '=== 1. --list-devices'
+          $devOut = Join-Path $logs 'list-devices.txt'
+          $devErr = Join-Path $logs 'list-devices.err.txt'
+          & $exe --list-devices 1> $devOut 2> $devErr
+          $rc = $LASTEXITCODE
+          $devices = Get-Content -Raw -Encoding UTF8 -LiteralPath $devOut -ErrorAction SilentlyContinue
+          Write-Host "exit=$rc"
+          Write-Host $devices
+          if ($rc -ne 0) { $failed += "--list-devices exited with code $rc" }
+          elseif ($devices -notmatch 'kind=cpu') { $failed += '--list-devices did not report a CPU compute device (kind=cpu)' }
+
+          Write-Host '=== 2. --list-models --json'
+          $modelsOut = Join-Path $logs 'list-models.json'
+          $modelsErr = Join-Path $logs 'list-models.err.txt'
+          & $exe --list-models --json 1> $modelsOut 2> $modelsErr
+          $rc = $LASTEXITCODE
+          Write-Host "exit=$rc"
+          if ($rc -ne 0) {
+            $failed += "--list-models exited with code $rc"
+            Write-Host (Get-Content -Raw -Encoding UTF8 -LiteralPath $modelsErr -ErrorAction SilentlyContinue)
+          } else {
+            try {
+              $models = Get-Content -Raw -Encoding UTF8 -LiteralPath $modelsOut | ConvertFrom-Json
+              $installed = @($models | Where-Object { $_.id -eq $model -and $_.is_downloaded })
+              if ($installed.Count -eq 0) {
+                $failed += "Model $model is not reported as installed by --list-models"
+              } else {
+                Write-Host "Model installed: $($installed[0].id) ($($installed[0].size_mb) MB)"
+              }
+            } catch {
+              $failed += "--list-models JSON parse failed: $($_.Exception.Message)"
+            }
+          }
+
+          # Product defaults on a fresh portable install: selected_language=ru,
+          # the 19-term custom_words dictionary, translate_to_english=false.
+          # Assertions are keyword-based so minor ASR/backend variance does not
+          # fail the build, while translation or a broken dictionary still does.
+          $clips = @(
+            @{
+              Id = '01_short_5s'
+              Wav = 'testdata/audio/01_short_5s.wav'
+              Phrases = @('Открой настройки', 'модель распознавания речи', 'по умолчанию')
+              Terms = @()
+              Absent = @()
+              MinCyrillic = 40
+            },
+            @{
+              Id = '05_mixed_terms'
+              Wav = 'testdata/audio/05_mixed_terms.wav'
+              Phrases = @('Сегодня мы обсудим')
+              Terms = @('Codex', 'DeepSeek Harness', 'React', 'TypeScript', 'MCP', 'TradingView', 'Binance', 'Bybit', 'Life in Lines')
+              Absent = @()
+              MinCyrillic = 120
+            },
+            @{
+              Id = '07_translation_trap'
+              Wav = 'testdata/audio/07_translation_trap.wav'
+              Phrases = @('не переводим этот текст на английский', 'Пользователь диктует по-русски', 'осталась на русском языке')
+              Terms = @('Лига Роботов', 'Delta IS')
+              Absent = @('we do not translate', "we don't translate", 'do not translate')
+              MinCyrillic = 150
+            }
+          )
+
+          foreach ($clip in $clips) {
+            Write-Host "=== 3. $($clip.Id) ($($clip.Wav))"
+            $wav = Join-Path $repo $clip.Wav
+            if (-not (Test-Path -LiteralPath $wav)) { $failed += "$($clip.Id): audio file missing: $wav"; continue }
+            $out = Join-Path $logs "$($clip.Id).json"
+            $err = Join-Path $logs "$($clip.Id).err.txt"
+            & $exe --transcribe-file $wav --model $model --json 1> $out 2> $err
+            $rc = $LASTEXITCODE
+            Write-Host "exit=$rc"
+            if ($rc -ne 0) {
+              $failed += "$($clip.Id): exit code $rc"
+              Write-Host (Get-Content -Raw -Encoding UTF8 -LiteralPath $err -ErrorAction SilentlyContinue)
+              continue
+            }
+            $doc = $null
+            try {
+              $doc = Get-Content -Raw -Encoding UTF8 -LiteralPath $out | ConvertFrom-Json
+            } catch {
+              $failed += "$($clip.Id): invalid JSON on stdout: $($_.Exception.Message)"
+              Write-Host (Get-Content -Raw -Encoding UTF8 -LiteralPath $out -ErrorAction SilentlyContinue)
+              continue
+            }
+            Write-Host ($doc | ConvertTo-Json -Depth 6)
+            $text = [string]$doc.text
+            $norm = ($text -replace '\s+', ' ').Trim()
+            if (-not $norm) { $failed += "$($clip.Id): empty transcription"; continue }
+            Write-Host "TEXT: $norm"
+
+            foreach ($phrase in $clip.Phrases) {
+              if ($norm.IndexOf($phrase, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) {
+                $failed += "$($clip.Id): missing expected phrase '$phrase'"
+              }
+            }
+            $missingTerms = @()
+            foreach ($term in $clip.Terms) {
+              if ($norm.IndexOf($term, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) {
+                $missingTerms += $term
+              }
+            }
+            if ($clip.Id -eq '05_mixed_terms') {
+              # Product dictionary: all 19 terms get canonicalized. Tolerate one
+              # stray ASR slip, but a missing dictionary loses most of these.
+              if ($missingTerms.Count -gt 1) {
+                $failed += "05_mixed_terms: dictionary terms missing: $($missingTerms -join ', ')"
+              }
+            } elseif ($missingTerms.Count -gt 0) {
+              $failed += "$($clip.Id): expected terms missing: $($missingTerms -join ', ')"
+            }
+            foreach ($bad in $clip.Absent) {
+              if ($norm.IndexOf($bad, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                $failed += "$($clip.Id): unexpected text '$bad' (possible translation)"
+              }
+            }
+            $cyr = ([regex]::Matches($norm, '[\u0400-\u04FF]')).Count
+            if ($cyr -lt $clip.MinCyrillic) {
+              $failed += "$($clip.Id): only $cyr Cyrillic letters (expected at least $($clip.MinCyrillic)); output may be translated or broken"
+            }
+          }
+
+          if ($failed.Count -gt 0) {
+            Write-Host ''
+            Write-Host 'SMOKE FAILURES:'
+            $failed | ForEach-Object { Write-Host " - $_" }
+            throw "CLI smoke test failed with $($failed.Count) problem(s)"
+          }
+          Write-Host ''
+          Write-Host 'CLI smoke test passed: 01_short_5s, 05_mixed_terms and 07_translation_trap transcribed with Parakeet V3 and product default settings (ru + 19-term dictionary).'
+
+      - name: Upload smoke logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golos-windows-smoke-logs
+          path: |
+            smoke-logs/
+            smoke-run/Data/logs/
+          retention-days: 30
+          if-no-files-found: warn
